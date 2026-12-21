@@ -1,1 +1,42 @@
-# mpghoomo
+# MPGhoomo — Creator Studio
+
+MP-first tourism ecosystem, beginning with the creator experience.
+
+## Phase 1: UI-only preview
+
+- Responsive, custom creator registration in three steps.
+- Demo login and session-local creator profile, with editable dashboard identity.
+- Original vector Narmada-inspired heritage artwork, compass brand, responsive motion and reduced-motion support.
+- AI Creative Compass: clearly labeled, deterministic concept preview; no external API or live AI.
+- No backend, database, passwords, real authentication, publishing, payments, business or tourist modules.
+- No external runtime dependencies or image services.
+
+## Run locally
+
+From repository root:
+
+```sh
+python -m http.server 8080
+```
+
+Open http://localhost:8080/. Use sample details only. To reset demo state, choose Exit preview.
+
+## GitHub Pages preview
+
+In repository Settings > Pages, choose Deploy from a branch, branch main, folder / (root), then Save. Once GitHub deploys, the project URL is https://firozalikhan34.github.io/mpghoomo/ . The UI uses relative assets and hash-based navigation to work under a repository subpath. Pages must be enabled by a repository administrator if it is not already configured.
+
+## Tests
+
+With Node.js 20+:
+
+```sh
+node --check app.mjs
+node --check core.mjs
+node --test tests/core.test.mjs
+```
+
+Manual browser QA: registration (required fields, back/continue, review), sample dashboard, profile editing, refresh in same session, sign-out, mobile navigation, creative compass dialog, keyboard navigation and reduced-motion setting.
+
+## Project decisions
+
+UI before backend. Keep the creator scope provisional until approved. Preserve free access and community-first growth. Do not add paid workflows or other modules without explicit direction. Demo profile data is session storage only; never use real credentials in this preview.

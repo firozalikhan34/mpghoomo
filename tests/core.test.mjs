@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {makeProfile,initials,creativeBrief,normalizeRoute} from "../core.mjs";
+const base={name:"  Asha Sharma ",email:"ASHA@example.com",district:"Dhar",style:"Culture & heritage",social:"https://example.com/creator"};
+test("normalizes a valid creator",()=>assert.deepEqual(makeProfile(base),{...base,name:"Asha Sharma",email:"asha@example.com"}));
+test("rejects empty required fields",()=>{for(const key of ["name","email","district","style"])assert.throws(()=>makeProfile({...base,[key]:""}));});
+test("rejects malformed email and dangerous social schemes",()=>{assert.throws(()=>makeProfile({...base,email:"bad"}));assert.throws(()=>makeProfile({...base,social:"javascript:alert(1)"}));assert.throws(()=>makeProfile({...base,social:"not-a-url"}));});
+test("supports optional social link",()=>assert.equal(makeProfile({...base,social:""}).social,""));
+test("initials and route behavior",()=>{assert.equal(initials("Asha Sharma"),"AS");assert.equal(normalizeRoute("#dashboard",false),"login");assert.equal(normalizeRoute("#profile",true),"profile");assert.equal(normalizeRoute("",false),"register");assert.equal(normalizeRoute("#unknown",true),"dashboard");});
+test("creative compass stays explicitly a preview",()=>{const b=creativeBrief(base.style,base.district);assert.match(b.title,/Dhar/);assert.match(b.note,/No AI service/);});
