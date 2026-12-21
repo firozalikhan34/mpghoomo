@@ -86,3 +86,7 @@ FastAPI + SQLAlchemy, MySQL 8 production configuration and SQLite development/te
 
 ## V10.1 — Business type studios and mobile verification
 Corrected Ghoomo AI banner spacing and business onboarding. 27 specific business types across seven category workspaces, required destination in new registrations, category-specific catalogue and real database-backed offer revisions. Firebase phone OTP is mandatory for business registration and business mutations (existing accounts must verify). See [configuration and rollout](docs/v10.1-business-firebase.md). The static preview does not claim to verify mobile numbers. Real SMS requires project configuration and HTTPS deployment.
+
+
+## V10.2–V10.6 consolidated integration
+The production public UI, original-design admin, dynamic SEO, community workflows, account security and category-specific business extensions are connected to the server. See [upgrade and remaining launch gates](docs/v10.2-integration.md). GitHub Pages remains a static preview; no production deployment is implied.

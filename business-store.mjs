@@ -1,3 +1,4 @@
+import {LIVE_MODE} from "./live-mode.mjs";
 import {businessTypes,directoryGroup} from "./business-types.mjs";
 // Browser-only business preview. No authentication or network writes.
 export const BUSINESS_KEY="mpghoomo.business.v1";
@@ -18,7 +19,7 @@ export function deleteItem(s,id){return normalizeShop({...s,items:s.items.filter
 function storageOf(s){return s===undefined?globalThis.localStorage:s;}
 export function loadShop(storage){try{return normalizeShop(JSON.parse(storageOf(storage).getItem(BUSINESS_KEY)||"null"));}catch{return null;}}
 export function saveShop(s,storage){const valid=normalizeShop(s);if(!valid)return false;try{storageOf(storage).setItem(BUSINESS_KEY,JSON.stringify(valid));return true;}catch{return false;}}
-export function localShopFor(id,storage){const s=loadShop(storage);return s?.visible&&s.destinationId===id?s:null;}
+export function localShopFor(id,storage){if(LIVE_MODE)return null;const s=loadShop(storage);return s?.visible&&s.destinationId===id?s:null;}
 export function readiness(s){return [{label:"Basic profile",done:!!s.name},{label:"Description",done:!!s.description},{label:"Shop photo",done:!!s.photo},{label:"Opening hours",done:!!s.hours},{label:"Public contact",done:!!(s.phone||s.whatsapp)},{label:"Catalogue",done:s.items.length>0}];}
 export function descriptionDraft(s,language="en"){return language==="hi"?s.name+" — "+s.village+", "+s.district+" में स्थित स्थानीय व्यवसाय। हमारे उत्पादों और सेवाओं की जानकारी इस दुकान के पेज पर देखें। आने से पहले समय और उपलब्धता की पुष्टि करें।":s.name+" is a local business in "+s.village+", "+s.district+", Madhya Pradesh. Explore our products or services here and confirm timings and availability before visiting.";}
 export function directoryMatches(b,q="",category="All"){const words=String(q).toLocaleLowerCase().trim().split(/\s+/).filter(Boolean),hay=[b.name,b.category,b.village,b.district,b.area,b.description,...(b.tags||[]),...(b.items||[]).map(x=>x.name)].join(" ").toLocaleLowerCase();return (category==="All"||b.category===category||directoryGroup(b.category)===category)&&words.every(w=>hay.includes(w));}

@@ -1,0 +1,26 @@
+// Production data projection. No sample catalog fallback on API failure.
+import {places,videos} from "./places.mjs";
+import {directoryGroup} from "./business-types.mjs";
+import {request} from "./live/client.mjs";
+export let liveCatalog=false,site={},account=null;
+let records=[],journeys=new Map(),pending=new Set(),loadSequence=0;
+export const recordsOf=(kind,id)=>records.filter(r=>r.kind===kind&&(!id||r.data.destinationId===id));
+const text=v=>typeof v==="string"?v:"";
+const safe=v=>typeof v==="string"&&(/^[hH][tT][tT][pP][sS]:\/\/[^\s<>"']+$/.test(v)||/^\/api\/v1\/media\/[a-f0-9]{32}$/.test(v))?v:"";
+export const sourcePhoto=d=>({url:safe(d.image)||"./assets/journey-pattern.svg",source:safe(d.source)||"#credits",credit:d.image?text(d.credit)||"Published image":"MPGhoomo · illustration, no photo yet",license:(text(d.license).match(/^CC BY-SA ([\d.]+)$/)||[])[1]||"",rights:text(d.license),illustration:!safe(d.image)});
+export function project(snapshot){
+ if(!Array.isArray(snapshot?.records)||!snapshot.settings||typeof snapshot.settings!=="object")throw Error("Invalid catalog response");
+ const rows=snapshot.records;
+ if(rows.some(r=>!r||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(r.id)||!r.data||typeof r.data!=="object"))throw Error("Invalid catalog record");
+ const destinations=rows.filter(r=>r.kind==="destinations").map(r=>{const d=r.data,stops=rows.filter(x=>x.kind==="attractions"&&x.data.destinationId===r.id);return {id:r.id,name:text(d.title),hi:text(d.hindi),district:text(d.district),kind:text(d.category),tags:text(d.tags).split(",").map(x=>x.trim()).filter(Boolean),lat:Number(d.latitude),lon:Number(d.longitude),photo:sourcePhoto(d),headline:text(d.headline)||text(d.title),desc:text(d.description),things:stops.map(x=>text(x.data.title)),tip:"Confirm current access, prices and opening times before travel.",top:d.featured===true,hidden:d.hidden===true,source:safe(d.source)};});
+ if(destinations.some(x=>!x.name||!Number.isFinite(x.lat)||!Number.isFinite(x.lon)))throw Error("Invalid destination coordinates");
+ const reels=rows.filter(r=>r.kind==="reels").flatMap(r=>{const d=r.data;let id;try{const u=new URL(d.source);if(["youtube.com","www.youtube.com","m.youtube.com"].includes(u.hostname))id=u.searchParams.get("v")||u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{11})/)?.[1];else if(u.hostname==="youtu.be")id=u.pathname.slice(1).split("/")[0];}catch{}return /^[\w-]{11}$/.test(id||"")?[{id,name:text(d.title),creator:text(d.creator),place:text(d.destinationId),format:text(d.category),source:safe(d.source)}]:[];});
+ return {destinations,reels,rows,settings:snapshot.settings};
+}
+export function applyCatalog(snapshot){const p=project(snapshot);places.splice(0,places.length,...p.destinations);videos.splice(0,videos.length,...p.reels);records=p.rows;site=p.settings;liveCatalog=true;}
+export async function loadCatalog(){const seq=++loadSequence;const snapshot=await request("/catalog");let u=null,j=[];try{u=await request("/auth/me");j=await request("/journey");}catch(e){u=null;if(e.status!==401&&e.status!==403)throw e;}if(seq!==loadSequence)return;applyCatalog(snapshot);account=u;journeys=new Map(j.map(x=>[x.destination_id,x]));}
+export function cloudEntry(id){return journeys.get(id)||{destination_id:id,saved:false,visited:false};}
+export const cloudSaved=()=>[...journeys.values()].filter(x=>x.saved).map(x=>x.destination_id);
+export const cloudVisited=()=>[...journeys.values()].filter(x=>x.visited).map(x=>x.destination_id);
+export async function updateCloud(id,fields){if(!account)return false;if(pending.has(id))return false;pending.add(id);try{const old=cloudEntry(id),data={saved:fields.saved??old.saved,visited:fields.visited??old.visited};const v=await request("/journey/"+encodeURIComponent(id),{method:"PUT",data});journeys.set(id,v);return true;}catch{return false;}finally{pending.delete(id);}}
+export function projectedBusinesses(id){return recordsOf("businesses",id).map(r=>({id:r.id,name:r.data.title,category:directoryGroup(r.data.category),actualType:r.data.category,area:r.data.location,district:r.data.district,source:r.data.source||"./live/#listing/businesses/"+r.id,registered:r.inquiry_enabled,tags:[r.data.description].filter(Boolean),photo:r.data.image?sourcePhoto(r.data):null}));}

@@ -1,0 +1,4 @@
+// Network-first. Never cache accounts, API responses or admin pages.
+self.addEventListener("install",e=>{self.skipWaiting();});
+self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
+self.addEventListener("fetch",e=>{if(e.request.mode!=="navigate")return;const u=new URL(e.request.url),scope=new URL(self.registration.scope);if(u.origin!==scope.origin||!u.pathname.startsWith(scope.pathname)||/\/(admin|live|api)\//.test(u.pathname))return;e.respondWith(fetch(e.request).catch(()=>new Response('<!doctype html><html><meta name="viewport" content="width=device-width"><title>MPGhoomo offline</title><body style="font-family:system-ui;padding:32px;background:#f5efdf;color:#173e34"><h1>MPGhoomo</h1><p>You are offline. Reconnect to read the current published catalog.</p></body></html>',{headers:{"Content-Type":"text/html; charset=utf-8"},status:503})));});

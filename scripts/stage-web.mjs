@@ -8,14 +8,14 @@ if(!process.argv[2]||!process.argv[3]||site.protocol!=="https:"||site.username||
 if(out===resolve(root)||out.startsWith(resolve(root)+"/")||out==="/"||resolve(root).startsWith(out+"/"))throw Error("Use an isolated release directory outside the repo");
 await mkdir(out,{recursive:true});if((await readdir(out)).length)throw Error("Release directory must be empty");
 for(const name of await readdir(root)){if(/^[a-zA-Z0-9_-]+\.(?:mjs|css)$/.test(name)||name==="index.html")await cp(join(root,name),join(out,name));}
-for(const name of ["assets","live"])await cp(join(root,name),join(out,name),{recursive:true});
-await mkdir(join(out,"admin"),{recursive:true});await cp(join(root,"admin/store.mjs"),join(out,"admin/store.mjs"));
-await writeFile(join(out,"admin/index.html"),'<!doctype html><html><head><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=../live/#admin"><title>MPGhoomo Admin</title></head><body><a href="../live/#admin">Open live admin</a></body></html>');
+for(const name of ["assets","live","manifest.webmanifest","sw.js"])await cp(join(root,name),join(out,name),{recursive:true});
+await cp(join(root,"admin"),join(out,"admin"),{recursive:true});
 const old="https://firozalikhan34.github.io/mpghoomo/",replace=async(name,a,b)=>{const p=join(out,name),s=await readFile(p,"utf8");if(!s.includes(a))throw Error("Missing config: "+name);await writeFile(p,s.replaceAll(a,b));};
 await replace("growth-core.mjs",old,site.href);
 await replace("index.html",old,site.href);
 await replace("live-mode.mjs","LIVE_MODE=false","LIVE_MODE=true");
 await mkdir(join(out,"scripts"),{recursive:true});await cp(join(root,"scripts/build-seo.mjs"),join(out,"scripts/build-seo.mjs"));
-execFileSync(process.execPath,[join(out,"scripts/build-seo.mjs")],{stdio:"inherit"});
+// Production SEO pages are served from the published database by FastAPI.
+const hp=join(out,"index.html");await writeFile(hp,(await readFile(hp,"utf8")).replace(/<!-- g9-fallback:start -->[\s\S]*?<!-- g9-fallback:end -->/,'<main class="g9-guide g9-wrap"><h1>Explore Madhya Pradesh</h1><p>Discover the published catalog.</p><a href="/destinations/">Destinations</a> · <a href="/guides/">Travel guides</a></main>'));
 await writeFile(join(out,"robots.txt"),"User-agent: *\nDisallow: /admin/\nDisallow: /live/\nDisallow: /api/\nSitemap: "+site.href+"sitemap.xml\n");
 console.log("Public release staged: "+out);

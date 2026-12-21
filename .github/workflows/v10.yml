@@ -44,3 +44,32 @@ jobs:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt pytest httpx
       - run: python -m pytest -q backend/tests
+
+  production-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r backend/requirements.txt
+      - run: npm install --no-save --no-package-lock playwright@^1.51.1
+      - run: npx playwright install --with-deps chromium
+      - name: Stage production web and run browser smoke
+        env:
+          APP_ORIGIN: http://127.0.0.1:8765
+          COOKIE_SECURE: '0'
+          DATABASE_URL: sqlite:////tmp/mpghoomo_browser_test.db
+          BROWSER_WEB_ROOT: /tmp/mpghoomo-browser-web
+        run: |
+          node scripts/stage-web.mjs "$BROWSER_WEB_ROOT" https://test.example/
+          python -m backend.tests.browser_server > /tmp/mpghoomo-browser.log 2>&1 &
+          trap 'cat /tmp/mpghoomo-browser.log; kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8765/api/v1/health; then break; fi
+            sleep 1
+          done
+          node tests/production-browser.mjs

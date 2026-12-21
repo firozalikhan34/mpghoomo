@@ -1,0 +1,21 @@
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+const base="http://127.0.0.1:8765";
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1365,height:900}});
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.goto(base+"/");await page.locator(".mp-hero").waitFor();assert.match(await page.locator(".d-hero-label").innerText(),/Test heritage village/);assert.equal(await page.locator(".mp-tile").filter({hasText:"Kalakund"}).count(),0);
+ await page.goto(base+"/#place/browser-place");await page.locator(".v4-root").waitFor();assert.match(await page.locator("#v4-attractions").innerText(),/Test attraction/);
+ await page.locator("[data-v4-visited]").click();await page.locator("[data-v4-visited][aria-pressed=true]").waitFor();
+ await page.goto(base+"/admin/");await page.locator("#l-auth").waitFor();await page.locator('input[name="email"]').fill("admin@example.test");await page.locator('input[name="password"]').fill("Browser-test-password-123");await page.locator('#l-auth button[type="submit"]').click();
+ await page.locator(".admin-shell").waitFor();await page.locator('a[href="#destinations/new"]').first().click();await page.locator("#record").waitFor();
+ for(const [name,value] of Object.entries({title:"New published village",hindi:"नया गाँव",district:"Dhar",latitude:"22.4",longitude:"75.8",description:"New published browser record",source:"https://example.org/"}))await page.locator('#record [name="'+name+'"]').fill(value);
+ await page.locator('#record select[name="category"]').selectOption("Nature");await page.locator('#record input[name="featured"]').check();await page.locator('#record button[type="submit"]').click();
+ await page.locator('#decision select[name="action"] option[value="submit"]').waitFor({state:"attached"});
+ for(const [act,next] of [["submit","approve"],["approve","publish"],["publish","publish"]]){await page.locator('#decision select[name="action"]').selectOption(act);await page.locator('#decision button[type="submit"]').click();await page.locator('#decision select[name="action"] option[value="'+next+'"]').waitFor({state:"attached"});await page.locator("#notice").filter({hasText:"Review decision saved"}).waitFor();}
+ const response=await page.request.get(base+"/destinations/");assert.equal(response.status(),200);assert.match(await response.text(),/New published village/);
+ await page.goto(base+"/");await page.locator(".mp-hero").waitFor();assert.match(await page.locator(".mp-bento").innerText(),/New published village/);
+ assert.deepEqual(errors,[]);
+ console.log("Production browser smoke passed: public homepage, detail, guest visit, admin authentication, draft creation, review/publish, dynamic SEO and refreshed homepage.");
+}finally{await browser.close();}

@@ -7,3 +7,5 @@ argon2-cffi>=23.1,<26
 Pillow>=11,<13
 
 firebase-admin>=6.8,<8
+
+pyotp>=2.9,<3

@@ -1,0 +1,34 @@
+"""Server-rendered public guides; content is exclusively published data."""
+from html import escape
+from urllib.parse import quote
+import json
+
+def e(x): return escape(str(x or ""),quote=True)
+def link(url,title): return '<a href="'+e(url)+'">'+e(title)+'</a>'
+def safe_link(url,title):
+    return link(url,title) if isinstance(url,str) and url.startswith("https://") else ""
+def guide(origin,path,title,description,body,ld=None):
+    url=origin+path
+    schema=json.dumps(ld or {"@context":"https://schema.org","@type":"WebPage","name":title,"url":url},ensure_ascii=False).replace("<","\\u003c")
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+      '<title>'+e(title)+' | MPGhoomo</title><meta name="description" content="'+e(description[:280])+'"><link rel="canonical" href="'+e(url)+'">'
+      '<meta property="og:title" content="'+e(title)+'"><meta property="og:description" content="'+e(description[:280])+'"><meta property="og:url" content="'+e(url)+'">'
+      '<link rel="stylesheet" href="/growth.css"><script type="application/ld+json">'+schema+'</script></head><body class="g9-guide">'
+      '<header class="g9-header"><a class="g9-brand" href="/"><img src="/assets/mark.svg" width="38" height="38" alt="">MPGhoomo</a><nav>'+link("/destinations/","Destinations")+" "+link("/guides/","Travel guides")+" "+link("/#ai","Ghoomo AI")+'</nav></header>'
+      '<main class="g9-wrap">'+body+'</main><footer class="g9-footer">MPGhoomo · Source-linked published catalog. Confirm travel conditions before visiting.</footer></body></html>')
+def cards(rows):
+    return '<div class="g9-cards">'+''.join('<article>'+image(r["data"])+'<div><p class="g9-label">'+e(r["data"].get("district"))+'</p><h3>'+link("/destinations/"+quote(r["id"])+"/",r["data"]["title"])+'</h3><p>'+e(r["data"].get("description"))+'</p></div></article>' for r in rows)+'</div>'
+def image(d):
+    url=d.get("image","")
+    if not (url.startswith("https://") or url.startswith("/api/v1/media/")): return ""
+    return '<figure class="g9-image"><img src="'+e(url)+'" alt="'+e(d.get("title"))+'" loading="lazy"><figcaption>'+e(d.get("credit"))+' · '+e(d.get("license"))+'</figcaption></figure>'
+def directory(origin,rows,category=None):
+    title=category or "Madhya Pradesh destinations"
+    path="/destinations/" if category is None else "/guides/"+{"Nature":"nature","Heritage":"heritage","Spiritual":"spiritual","Hidden gems":"hidden-gems"}[category]+"/"
+    return guide(origin,path,title,"Discover published local places and experiences in Madhya Pradesh.",'<section class="g9-panel"><h1>'+e(title)+'</h1><p>Explore our published tourism catalog.</p></section>'+cards(rows))
+def destination(origin,r,children):
+    d=r["data"]; title=d["title"]; path="/destinations/"+quote(r["id"])+"/"
+    body='<section class="g9-guide-hero"><div><p class="g9-label">'+e(d.get("district"))+'</p><p lang="hi">'+e(d.get("hindi"))+'</p><h1>'+e(title)+'</h1><p>'+e(d.get("description"))+'</p>'+link("/#place/"+r["id"],"Open interactive destination")+' · '+safe_link(d.get("source"),"Source")+'</div>'+image(d)+'</section>'
+    for kind,label in [("attractions","Things to see"),("gallery","Photo gallery"),("businesses","Local businesses"),("reels","Creator stories")]:
+        body+='<section class="g9-panel"><h2>'+label+'</h2><div class="g9-cards">'+''.join('<article>'+image(x["data"])+'<div><h3>'+e(x["data"].get("title"))+'</h3><p>'+e(x["data"].get("description"))+'</p>'+safe_link(x["data"].get("source"),"Original source")+'</div></article>' for x in children if x["kind"]==kind)+'</div></section>'
+    return guide(origin,path,title+" travel guide",d.get("description",""),body,{"@context":"https://schema.org","@type":"TouristDestination","name":title,"description":d.get("description"),"url":origin+path})

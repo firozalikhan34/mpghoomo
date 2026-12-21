@@ -171,3 +171,109 @@ def test_phone_claim_validation():
     assert verified_claims("some-test-token",lambda t:valid)==("test-uid","+919123456789")
     for claim in [{**valid,"auth_time":now()-601},{**valid,"firebase":{"sign_in_provider":"password"}},{**valid,"phone_number":"+12025550100"}]:
         with pytest.raises(HTTPException): verified_claims("some-test-token",lambda t:claim)
+
+def test_admin_users_catalog_settings_and_seo(instance):
+    app,c=instance;login_admin(c)
+    d=publish(c,dest(c))
+    with client(app) as visitor:
+        u=reg(visitor,"traveler","suspend@example.test")
+        assert visitor.get(P+"/admin/users").status_code==403
+        assert c.put(P+"/admin/settings",json={"data":{"hero_ids":[d["id"]],"tagline":"New travel story"}}).status_code==200
+        snap=visitor.get(P+"/catalog").json()
+        assert snap["settings"]["tagline"]=="New travel story" and snap["records"][0]["id"]==d["id"]
+        assert d["id"] in visitor.get("/sitemap.xml").text
+        assert "Test destination" in visitor.get("/destinations/"+d["id"]+"/").text
+        assert c.put(P+"/admin/users/"+u["id"],json={"suspended":True,"note":"Test moderation"}).status_code==200
+        assert visitor.get(P+"/auth/me").status_code==401
+        assert visitor.post(P+"/auth/login",json={"email":"suspend@example.test","password":PW}).status_code==403
+        assert c.put(P+"/admin/users/"+u["id"],json={"suspended":False,"note":"Restored"}).status_code==200
+        assert visitor.post(P+"/auth/login",json={"email":"suspend@example.test","password":PW}).status_code==200
+        assert len(c.get(P+"/admin/operations").json())==3
+def test_review_and_inquiry_permissions(instance):
+    app,c=instance;login_admin(c);d=publish(c,dest(c))
+    with client(app) as traveler,client(app) as owner,client(app) as unrelated:
+        reg(traveler,"traveler","reviewer@example.test")
+        reg(owner,"business","shop@example.test",destination=d["id"])
+        reg(unrelated,"traveler","unrelated@example.test")
+        r=owner.get(P+"/records").json()[0]
+        r=decision(owner,r,"submit");r=decision(c,r,"approve");r=decision(c,r,"publish")
+        msg=traveler.post(P+"/inquiries",json={"record_id":r["id"],"message":"Please share availability"})
+        assert msg.status_code==201,msg.text
+        id=msg.json()["id"]
+        assert unrelated.get(P+"/inquiries").json()==[]
+        assert unrelated.put(P+"/inquiries/"+id,json={"reply":"fake"}).status_code==404
+        assert owner.put(P+"/inquiries/"+id,json={"reply":"Please visit our shop"}).status_code==200
+        assert traveler.get(P+"/inquiries").json()[0]["reply"]=="Please visit our shop"
+        review=traveler.post(P+"/reviews",json={"destination_id":d["id"],"rating":5,"body":"Lovely place"})
+        assert review.status_code==201,review.text
+        assert traveler.get(P+"/reviews/"+d["id"]).json()==[]
+        assert c.put(P+"/admin/reviews/"+review.json()["id"],json={"approved":True}).status_code==200
+        assert unrelated.get(P+"/reviews/"+d["id"]).json()[0]["rating"]==5
+def test_email_token_lifecycle(instance,monkeypatch):
+    from backend import mailer
+    app,c=instance; captured={}
+    monkeypatch.setattr(mailer,"enabled",lambda:True)
+    def send(to,kind,token,origin): captured[kind]=token;return True
+    monkeypatch.setattr(mailer,"send_link",send)
+    reg(c,"traveler","email@example.test")
+    assert c.post(P+"/auth/request-email-verification").status_code==200
+    assert c.post(P+"/auth/verify-email",json={"token":captured["verify"]}).status_code==200
+    assert c.get(P+"/auth/me").json()["email_verified"]
+    assert c.post(P+"/auth/verify-email",json={"token":captured["verify"]}).status_code==400
+    assert c.post(P+"/auth/forgot-password",json={"email":"email@example.test"}).status_code==200
+    assert c.post(P+"/auth/reset-password",json={"token":captured["reset"],"password":"New-test-password-123"}).status_code==200
+    assert c.get(P+"/auth/me").status_code==401
+    assert c.post(P+"/auth/login",json={"email":"email@example.test","password":"New-test-password-123"}).status_code==200
+
+def test_bulk_draft_validation_and_admin_mfa(instance):
+    import pyotp
+    from backend.api import AdminMFA
+    from backend.mfa import encrypt
+    app,c=instance;u=login_admin(c)
+    data={"title":"Bulk place","hindi":"स्थान","district":"Indore","category":"Nature","latitude":22.4,"longitude":75.7,"description":"Example","source":"https://example.org/"}
+    bad=c.post(P+"/admin/bulk-destinations",json={"rows":[data,{**data,"latitude":200}]})
+    assert bad.status_code==422 and c.get(P+"/records").json()==[]
+    result=c.post(P+"/admin/bulk-destinations",json={"rows":[data]})
+    assert result.status_code==201,result.text
+    assert c.get(P+"/catalog").json()["records"]==[]
+    key=pyotp.random_base32()
+    with app.state.factory() as db:
+        db.add(AdminMFA(account_id=u["id"],encrypted_secret=encrypt("test-secret-123456789012345678901234",key),last_counter=-1));db.commit()
+    c.post(P+"/auth/logout")
+    assert c.post(P+"/auth/login",json={"email":"admin@example.test","password":PW}).status_code==401
+    code=pyotp.TOTP(key).now()
+    assert c.post(P+"/auth/login",json={"email":"admin@example.test","password":PW,"otp":code}).status_code==200
+    c.post(P+"/auth/logout")
+    assert c.post(P+"/auth/login",json={"email":"admin@example.test","password":PW,"otp":code}).status_code==401
+def test_scheduled_ads(instance):
+    app,c=instance;login_admin(c)
+    r=publish(c,draft(c,"ads",{"title":"Local offer","advertiser":"Shop","category":"Homepage banner","source":"https://example.org/","start":"2020-01-01","end":"2099-12-31"}))
+    assert c.get(P+"/public-ads").json()[0]["id"]==r["id"]
+    assert c.get(P+"/catalog").json()["records"]==[]
+    assert c.get(P+"/public-ads?placement=Creator%20feed").json()==[]
+
+def test_follow_and_place_suggestions(instance):
+    app,c=instance;login_admin(c)
+    creator=publish(c,draft(c,"creators",{"title":"Test creator","category":"Travel"}))
+    with client(app) as traveler:
+        reg(traveler,"traveler","following@example.test")
+        assert traveler.put(P+"/following/"+creator["id"],json={"following":True}).status_code==200
+        assert traveler.put(P+"/following/"+creator["id"],json={"following":True}).status_code==200
+        assert traveler.get(P+"/creators/"+creator["id"]+"/followers").json()["count"]==1
+        assert traveler.get(P+"/following").json()[0]["id"]==creator["id"]
+        assert traveler.put(P+"/following/"+creator["id"],json={"following":False}).status_code==200
+        assert traveler.get(P+"/following").json()==[]
+        s=traveler.post(P+"/suggestions",json={"title":"A village","district":"Indore","location":"MP","description":"A local discovery","source":"https://example.org/"})
+        assert s.status_code==201,s.text
+        id=s.json()["id"]
+        assert traveler.get(P+"/admin/suggestions").status_code==403
+        assert c.put(P+"/admin/suggestions/"+id,json={"status":"accepted","note":"Research source"}).status_code==200
+        assert traveler.get(P+"/suggestions").json()[0]["status"]=="accepted"
+        assert c.get(P+"/public/destinations").json()==[]
+def test_offer_photos_and_availability():
+    from backend.business import offers
+    from fastapi import HTTPException
+    r={"id":"room","name":"Room","price":"1000","unit":"per night","variant":"Deluxe","image":"https://example.org/room.jpg","credit":"Owner","license":"Original work","available_from":"2027-01-01","available_until":"2027-02-01"}
+    assert offers([r])[0]["variant"]=="Deluxe"
+    for bad in [{**r,"license":""},{**r,"image":"javascript:alert(1)"},{**r,"available_until":"2026-12-01"}]:
+        with pytest.raises(HTTPException): offers([bad])

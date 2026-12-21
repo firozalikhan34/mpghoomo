@@ -1,3 +1,4 @@
+import {liveCatalog,recordsOf,sourcePhoto} from "./catalog-state.mjs";
 // Photo identity, source and license are kept together. Regional and historical photos are explicitly labeled.
 const commons=(id,title,where,path,credit,license="by-sa/4.0",note="",small=false)=>{
  const base="https://upload.wikimedia.org/wikipedia/commons/",file=path.split("/").pop();
@@ -13,6 +14,8 @@ const sweet=commons("kalakand-example","Kalakand, the milk sweet","Food example 
 const art=(id,title,type)=>({id,title,where:"Illustrated attraction preview",kind:"illustration",art:type,credit:"MPGhoomo",note:"Original illustration, not an actual photograph"});
 function cover(p){const f=p.photo;return {id:p.id+"-cover",title:p.id==="kalakund"?"Through the train window":p.name,where:p.name+(f.license?" · destination photo":" · creator video thumbnail"),url:f.url,thumb:f.url,source:f.source,credit:f.credit,kind:f.license?"photo":"video thumbnail",license:f.license?"CC BY-SA "+f.license:null,licenseUrl:f.license?"https://creativecommons.org/licenses/by-sa/"+f.license+"/":null,note:f.license?"Catalog photograph.":"Creator video preview; see the original video."};}
 export function visualCatalog(p){
+ if(liveCatalog){const visual=(id,d)=>{const f=sourcePhoto(d);const m=(d.license||"").match(/^CC BY-SA ([\d.]+)$/);return {id,title:d.title,where:d.location||p.name,url:d.image?f.url:null,thumb:d.image?f.url:null,source:f.source,credit:f.credit,kind:d.image?"photo":"illustration",art:"heritage",license:d.license||"",licenseUrl:m?"https://creativecommons.org/licenses/by-sa/"+m[1]+"/":null,note:d.description||(!d.image?"Illustration, no published photograph":"Published image")};};const rows=recordsOf("gallery",p.id).map(x=>visual(x.id,x.data));const first=visual(p.id+"-cover",{title:p.name,image:p.photo.illustration?"":p.photo.url,source:p.photo.source,credit:p.photo.credit,license:p.photo.rights});const gallery=[first,...rows.filter(x=>x.url!==first.url)];const stops=p.stops.map((x,i)=>x.media?.image?visual(x.id,x.media):art(p.id+"-stop-"+i,x.title,"heritage"));return {gallery,stops,lightbox:[...gallery,...stops.filter(x=>x.url)]};}
+
  let gallery=[cover(p)],stops=p.stops.map((s,i)=>art(p.id+"-stop-"+i,s.title,/food|craft|weav/i.test(s.kind+" "+s.title)?"food":/rail/i.test(s.kind)?"rail":/river|water|lake|nature|hill|landscape/i.test(s.kind)?"nature":"heritage"));
  if(p.id==="kalakund"){gallery=[aerial,cover(p),falls,choral,dusk,hills,archive];stops=[art("kalakund-station","Kalakund railway station","rail"),aerial,sweet];}
  if(p.id==="patalpani"){gallery=[aerial,falls,cover(p)];stops=[falls,aerial,archive];}

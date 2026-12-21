@@ -1,3 +1,4 @@
+import {LIVE_MODE} from "./live-mode.mjs";
 // Creator Studio V6 — session-only content and collaboration simulation.
 import {places,videos} from "./places.mjs";
 export const CREATOR_KEY="mpghoomo.creator.preview.v1",WORK_KEY="mpghoomo.creator.work.v1",COLLAB_KEY="mpghoomo.creator.collabs.v1";
@@ -22,7 +23,7 @@ export function toggleStory(w,storyId){return {...w,stories:w.stories.map(x=>x.i
 export function removeStory(w,storyId){return {...w,stories:w.stories.filter(x=>x.id!==storyId)};}
 export function clearWorkspace(storage){try{getStore(storage).removeItem(WORK_KEY)}catch{}}
 export function publicCreator(storage){const p=read(CREATOR_KEY,storage),w=loadWorkspace(p,storage);if(!w?.visible||!p?.name)return null;return {id:w.id,name:txt(p.name,70),district:txt(p.district,70),style:txt(p.style,50),social:safeSocial(p.social),social2:w.social2,bio:w.bio,languages:w.languages,village:w.village,avatar:w.avatar,stories:w.stories.filter(x=>x.visible),local:true};}
-export function publishedStories(placeId="",storage){const c=publicCreator(storage);if(!c)return [];return c.stories.filter(x=>!placeId||x.place===placeId).map(x=>({...x,name:x.title,creator:c.name,creatorId:c.id,local:true}));}
+export function publishedStories(placeId="",storage){if(LIVE_MODE)return [];const c=publicCreator(storage);if(!c)return [];return c.stories.filter(x=>!placeId||x.place===placeId).map(x=>({...x,name:x.title,creator:c.name,creatorId:c.id,local:true}));}
 export function sourceCreators(){return videos.map(v=>({id:"source-"+v.id,name:v.creator,district:places.find(p=>p.id===v.place)?.district||"",style:v.format,stories:[{...v,title:v.name,platform:"YouTube",videoId:v.id,url:"https://www.youtube.com/watch?v="+v.id}],local:false}));}
 export function allCreators(storage){const c=publicCreator(storage);return [...(c?[c]:[]),...sourceCreators()];}
 export function matchesCreator(c,query="",place=""){const hay=[c.name,c.district,c.style,c.bio,c.village,c.languages,...c.stories.flatMap(x=>[x.title,places.find(p=>p.id===x.place)?.name||""])].join(" ").toLocaleLowerCase();return String(query).toLocaleLowerCase().trim().split(/\s+/).filter(Boolean).every(x=>hay.includes(x))&&(!place||c.stories.some(x=>x.place===place));}
