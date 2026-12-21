@@ -443,3 +443,27 @@ def test_trust_pages_support_and_consent(instance,monkeypatch):
     monkeypatch.setenv("ADSENSE_CMP_READY","1")
     monkeypatch.setenv("ADSENSE_SITE_APPROVED","0")
     assert c.get(P+"/public-ad-config").json()["enabled"] is False
+
+
+def test_publish_untouched_starter_catalog(instance):
+    from backend.starter_publish import publish_starter,source_rows,starter_fields
+    from backend.api import Record,Audit
+    from sqlalchemy import select,func
+    app,c=instance
+    with app.state.factory() as db:
+        actor=db.scalar(select(Account).where(Account.role=="admin"))
+        for kind,rows in source_rows().items():
+            for row in rows:
+                db.add(Record(id=row["id"],kind=kind,owner_id=None,status="draft",version=1,draft=starter_fields(kind,row),published=None,updated=now(),review_note="Imported starter"))
+        db.commit()
+        counts=publish_starter(db,actor,show=lambda _:None)
+        assert sum(counts.values())==99
+        assert db.scalar(select(func.count()).select_from(Record).where(Record.published.is_not(None)))==0
+        counts=publish_starter(db,actor,commit=True,show=lambda _:None)
+        assert counts["destinations"]==12 and counts["gallery"]==21 and sum(counts.values())==99
+        assert db.get(Record,"kalakund-photo-1").published is None
+        assert db.scalar(select(func.count()).select_from(Audit))==99*3
+        assert publish_starter(db,actor,commit=True,show=lambda _:None)=={}
+    data=c.get(P+"/catalog").json()
+    assert len(data["records"])==99
+    assert sum(r["kind"]=="destinations" for r in data["records"])==12

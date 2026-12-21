@@ -53,6 +53,9 @@ def main():
                     db.add(Record(id=row["id"],kind=kind,owner_id=None,status="draft",version=1,draft=data,published=None,updated=now(),review_note="Imported starter catalog; verify source and rights before publication."))
                     count+=1
             db.commit(); print(f"Imported {count} draft records")
+        elif cmd=="publish-starter":
+            from .starter_publish import run
+            run(db)
         elif cmd=="reconcile":
             print(f"Reconciled {app.state.reconcile(db)} payment records")
         elif cmd=="prune":
@@ -61,5 +64,5 @@ def main():
             db.execute(delete(MailToken).where(MailToken.expires<=now()))
             db.execute(delete(SupportTicket).where(SupportTicket.status=="closed",SupportTicket.closed<now()-90*86400))
             db.commit(); print("Expired sessions and rate buckets removed")
-        else: raise SystemExit("Use migrate, admin, mfa, seed, reconcile, prune or preflight")
+        else: raise SystemExit("Use migrate, admin, mfa, seed, publish-starter, reconcile, prune or preflight")
 if __name__=="__main__": main()
