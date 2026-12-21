@@ -23,7 +23,7 @@ export const videos=[
 {id:"v5uLykBQhl8",name:"Pachmarhi through a traveller's lens",creator:"visa2explore",place:"pachmarhi",format:"Vlog"}
 ];
 export const publicRoute=(hash)=>String(hash||"").replace(/^#\/?/,"").split("?")[0];
-export function isPublicRoute(hash){const r=publicRoute(hash);return !["register","login","dashboard","profile"].includes(r);}
+export function isPublicRoute(hash){const r=publicRoute(hash);return !["register","login","dashboard","profile","portfolio","content","collaborations"].includes(r);}
 export function searchPlaces(query="",category="All"){const words=String(query).toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);return places.filter(p=>{const text=[p.name,p.hi,p.district,p.kind,p.desc,...p.tags,...p.things].join(" ").toLocaleLowerCase();return (category==="All"||category===p.kind||(category==="Hidden gems"&&p.hidden))&&words.every(w=>text.includes(w));});}
 export function distanceKm(lat,lon,p){const rad=Math.PI/180,dLat=(p.lat-lat)*rad,dLon=(p.lon-lon)*rad;const a=Math.sin(dLat/2)**2+Math.cos(lat*rad)*Math.cos(p.lat*rad)*Math.sin(dLon/2)**2;return 6371*2*Math.asin(Math.sqrt(Math.max(0,Math.min(1,a))));}
 export function nearest(lat,lon,limit=5){return places.map(p=>({...p,distance:distanceKm(lat,lon,p)})).sort((a,b)=>a.distance-b.distance).slice(0,limit);}

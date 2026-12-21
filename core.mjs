@@ -16,4 +16,4 @@ export function creativeBrief(style,district) {
   return {title:"A different side of "+(district||"Madhya Pradesh"),body:ideas[style]||ideas["Local discovery"],note:"Illustrative, rule-based concept preview. No AI service or live data is connected."};
 }
 
-export function normalizeRoute(hash,hasSession) {const key=String(hash||"").replace(/^#\/?/,"").split("?")[0];if(key==="dashboard"||key==="profile")return hasSession?key:"login";return key==="login"||key==="register"?key:hasSession?"dashboard":"register";}
+export function normalizeRoute(hash,hasSession) {const key=String(hash||"").replace(/^#\/?/,"").split("?")[0];if(["dashboard","profile","portfolio","content","collaborations"].includes(key))return hasSession?key:"login";return key==="login"||key==="register"?key:hasSession?"dashboard":"register";}
