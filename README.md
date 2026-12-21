@@ -82,3 +82,7 @@ The existing local passport is extended at #passport with stamps, district cover
 
 ## V10 — Real backend foundation and live workspace
 FastAPI + SQLAlchemy, MySQL 8 production configuration and SQLite development/test mode. See [deployment guide](docs/v10-deployment.md). The /live/ workspace requires a healthy same-origin /api/v1 service; GitHub Pages has no server and never collects real passwords. Server staging connects legacy account entry routes to live forms while preserving public discovery. Eight content modules use server draft/review/approve/publish with previous public revision preserved on edit; 100 starter records import as drafts. Includes account roles, media uploads, saved journeys, invite registrations and opt-in aggregate usage counters. Initial schema command, tests and Civo service/Nginx examples included. No production deployment or claims of successful CI execution are implied.
+
+
+## V10.1 — Business type studios and mobile verification
+Corrected Ghoomo AI banner spacing and business onboarding. 27 specific business types across seven category workspaces, required destination in new registrations, category-specific catalogue and real database-backed offer revisions. Firebase phone OTP is mandatory for business registration and business mutations (existing accounts must verify). See [configuration and rollout](docs/v10.1-business-firebase.md). The static preview does not claim to verify mobile numbers. Real SMS requires project configuration and HTTPS deployment.

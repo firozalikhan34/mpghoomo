@@ -20,6 +20,8 @@ from sqlalchemy import (JSON, Boolean, ForeignKey, Integer, LargeBinary, String,
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sessionmaker
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
+from .phone import web_config, verified_claims, verify_firebase
+from .business import BUSINESS_TYPES, LEGACY_TYPES, offers
 
 TYPES = ("destinations", "attractions", "gallery", "businesses", "creators", "reels", "ads", "knowledge")
 ROLES = ("traveler", "creator", "business")
@@ -60,6 +62,13 @@ class Account(Base):
     invite_code: Mapped[str] = mapped_column(String(32), unique=True)
     referred_by: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
     created: Mapped[int] = mapped_column(Integer)
+class VerifiedPhone(Base):
+    __tablename__ = "verified_phones"
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), primary_key=True)
+    firebase_uid: Mapped[str] = mapped_column(String(128), unique=True)
+    phone: Mapped[str] = mapped_column(String(16), unique=True)
+    verified_at: Mapped[int] = mapped_column(Integer)
+
 class LoginSession(Base):
     __tablename__ = "login_sessions"
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -117,6 +126,10 @@ class Register(Input):
     password: str = Field(min_length=12, max_length=128)
     role: str = "traveler"
     via: str = Field(default="", max_length=32)
+    firebase_token: str = Field(default="", max_length=8192)
+    business: dict | None = None
+class PhoneProof(Input):
+    firebase_token: str = Field(min_length=10, max_length=8192)
 class Login(Input):
     email: str = Field(max_length=254)
     password: str = Field(min_length=1, max_length=128)
@@ -141,7 +154,7 @@ FIELDS = {
     "destinations": {"title", "hindi", "district", "category", "latitude", "longitude", "description", "headline", "tags", "featured", "hidden", "source", "image", "credit", "license", "mediaId"},
     "attractions": {"title", "destinationId", "category", "description", "source", "image", "credit", "license", "mediaId"},
     "gallery": {"title", "destinationId", "category", "image", "credit", "license", "location", "source", "description", "mediaId"},
-    "businesses": {"title", "destinationId", "district", "location", "category", "description", "source", "image", "credit", "license", "mediaId"},
+    "businesses": {"title", "destinationId", "district", "location", "category", "description", "source", "image", "credit", "license", "mediaId", "offers"},
     "creators": {"title", "district", "category", "description", "source", "image", "credit", "license", "mediaId"},
     "reels": {"title", "destinationId", "creator", "category", "source", "description"},
     "ads": {"title", "advertiser", "destinationId", "category", "image", "credit", "license", "source", "start", "end", "description", "mediaId"},
@@ -161,7 +174,8 @@ def validate_data(kind, data, db, actor=None, publish=False):
     if kind not in TYPES or not isinstance(data, dict) or set(data) - FIELDS[kind]: fail(422, "Unknown record type or fields")
     out = {}
     for k, v in data.items():
-        if k in ("latitude", "longitude"):
+        if k == "offers": v = offers(v)
+        elif k in ("latitude", "longitude"):
             try: v = float(v)
             except (ValueError, TypeError): fail(422, "Invalid coordinates")
             if not - (90 if k == "latitude" else 180) <= v <= (90 if k == "latitude" else 180): fail(422, "Invalid coordinates")
@@ -172,6 +186,9 @@ def validate_data(kind, data, db, actor=None, publish=False):
             if k in ("source", "image"): v = https(v)
         out[k] = v
     if any(k not in out or out[k] == "" for k in REQUIRED[kind]): fail(422, "Complete required fields")
+    if kind == "businesses":
+        if out.get("category") not in BUSINESS_TYPES + LEGACY_TYPES: fail(422,"Choose a supported business type")
+        if actor and actor.role=="business" and (out.get("category") not in BUSINESS_TYPES or not out.get("destinationId")): fail(422,"Choose a specific business type and destination")
     dest = out.get("destinationId")
     if dest:
         r = db.scalar(select(Record).where(Record.id==dest).with_for_update()) if publish else db.get(Record, dest)
@@ -195,7 +212,9 @@ def validate_data(kind, data, db, actor=None, publish=False):
             if not out.get("credit") or not out.get("license") or re.search(r"unknown|pending|not confirmed", out["license"], re.I): fail(422, "Image credit and confirmed rights required")
     return out
 
-def create_app(database_url=None, origin=None, secure=None, secret=None):
+def create_app(database_url=None, origin=None, secure=None, secret=None, phone_verifier=None):
+    if phone_verifier is not None and os.getenv("APP_ENV") == "production": raise RuntimeError("Custom phone verifier forbidden in production")
+    phone_verifier = phone_verifier or verify_firebase
     database_url = database_url or os.getenv("DATABASE_URL", "sqlite:///./mpghoomo-dev.db")
     origin = (origin or os.getenv("APP_ORIGIN", "http://localhost:8000")).rstrip("/")
     secure = (os.getenv("COOKIE_SECURE", "1") == "1") if secure is None else secure
@@ -257,8 +276,14 @@ def create_app(database_url=None, origin=None, secure=None, secret=None):
         if u.role != "admin": fail(403, "Administrator required")
         return u
     def safe_user(u, db):
-        return {"id":u.id,"name":u.name,"email":u.email,"role":u.role,"invite_code":u.invite_code,
+        return {"phone_verified":db.get(VerifiedPhone,u.id) is not None,"id":u.id,"name":u.name,"email":u.email,"role":u.role,"invite_code":u.invite_code,
                 "referred_registrations":db.scalar(select(func.count()).select_from(Account).where(Account.referred_by == u.id))}
+    def require_business_phone(db,u):
+        if u.role=="business" and not db.get(VerifiedPhone,u.id): fail(403,"Verify your mobile before managing a business")
+    def attach_phone(db,u,token):
+        firebase_uid,phone=verified_claims(token,phone_verifier)
+        if db.scalar(select(VerifiedPhone).where((VerifiedPhone.phone==phone)|(VerifiedPhone.firebase_uid==firebase_uid))): fail(409,"Mobile number already registered")
+        db.add(VerifiedPhone(account_id=u.id,firebase_uid=firebase_uid,phone=phone,verified_at=now()))
     def start_session(db, u, response, request):
         old = request.cookies.get(COOKIE, "")
         if old: db.execute(delete(LoginSession).where(LoginSession.token_hash == digest(old)))
@@ -290,16 +315,47 @@ def create_app(database_url=None, origin=None, secure=None, secret=None):
     def health(db: Session=Depends(db_dep)):
         db.execute(select(1))
         return {"status":"ok","version":"10.0"}
+    @app.get(P+"/auth/phone-config")
+    def phone_config():
+        cfg=web_config()
+        if not cfg: fail(503,"Firebase mobile verification is not configured")
+        return cfg
     @app.post(P+"/auth/register",status_code=201)
     def register(x:Register,request:Request,response:Response,db:Session=Depends(db_dep)):
         throttle(db,"register:"+ip(request),12,3600)
         email=email_value(x.email)
         if x.role not in ROLES or not x.name.strip(): fail(422,"Invalid registration")
+        business=None
+        if x.role=="business":
+            if not x.firebase_token: fail(422,"Mobile OTP verification required")
+            if not x.business or set(x.business)!={"title","category","destinationId","location"}: fail(422,"Complete business type and destination")
+            if x.business["category"] not in BUSINESS_TYPES: fail(422,"Choose a specific business type")
+            dest_id=x.business["destinationId"]
+            if not isinstance(dest_id,str) or not dest_id: fail(422,"Select a destination")
+            dest=db.get(Record,dest_id)
+            if not dest or dest.kind!="destinations" or not dest.published: fail(422,"Select a published destination")
+            business=validate_data("businesses",{**x.business,"district":dest.published["district"],"offers":[]},db,publish=True)
+        elif x.business is not None or x.firebase_token: fail(422,"Business fields only allowed for business registration")
         ref=db.scalar(select(Account).where(Account.invite_code==x.via)) if INVITE.fullmatch(x.via) else None
         u=Account(id=uid(),email=email,password=PH.hash(x.password),name=x.name.strip(),role=x.role,invite_code=secrets.token_hex(12),referred_by=ref.id if ref else None,created=now())
         db.add(u)
-        try: db.flush(); start_session(db,u,response,request)
+        try:
+            db.flush()
+            if business is not None:
+                attach_phone(db,u,x.firebase_token)
+                r=Record(id=uid(),kind="businesses",owner_id=u.id,status="draft",version=1,draft=business,published=None,updated=now(),review_note="")
+                db.add(r); audit(db,u,r,"create")
+            start_session(db,u,response,request)
         except IntegrityError: db.rollback(); fail(409,"Unable to register with these details")
+        return safe_user(u,db)
+    @app.post(P+"/auth/verify-phone")
+    def verify_phone(x:PhoneProof,request:Request,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        if u.role!="business": fail(403,"Business account required")
+        if db.get(VerifiedPhone,u.id): fail(409,"Mobile already verified")
+        throttle(db,"phone:"+u.id,8)
+        try:
+            attach_phone(db,u,x.firebase_token); db.commit()
+        except IntegrityError: db.rollback(); fail(409,"Mobile number already registered")
         return safe_user(u,db)
     @app.post(P+"/auth/login")
     def login(x:Login,request:Request,response:Response,db:Session=Depends(db_dep)):
@@ -340,6 +396,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None):
         return [private(r) for r in db.scalars(q)]
     @app.post(P+"/records",status_code=201)
     def create(x:Draft,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        require_business_phone(db,u)
         if u.role!="admin" and x.kind not in OWNER_TYPES.get(u.role,set()): fail(403,"Role cannot create this record")
         throttle(db,"create:"+u.id,60,3600)
         data=validate_data(x.kind,x.data,db,u)
@@ -348,16 +405,23 @@ def create_app(database_url=None, origin=None, secure=None, secret=None):
         return private(r)
     @app.put(P+"/records/{id}")
     def edit(id:str,x:Edit,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        require_business_phone(db,u)
         r=locked(db,id); owner(r,u)
         if r.version!=x.version: fail(409,"Record changed; reload")
         if r.status=="archived": fail(409,"Reopen archived record first")
-        r.draft=validate_data(r.kind,x.data,db,u); r.status="draft"; r.version+=1; r.updated=now(); r.review_note=""
+        data=dict(x.data)
+        if r.kind=="businesses" and "offers" not in data and "offers" in r.draft: data["offers"]=r.draft["offers"]
+        r.draft=validate_data(r.kind,data,db,u); r.status="draft"; r.version+=1; r.updated=now(); r.review_note=""
         audit(db,u,r,"edit"); db.commit(); return private(r)
     @app.post(P+"/records/{id}/decision")
     def decide(id:str,x:Decision,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        require_business_phone(db,u)
         r=locked(db,id); owner(r,u)
         if r.version!=x.version: fail(409,"Record changed; reload")
         a=x.action
+        if a in {"approve","publish"} and r.kind=="businesses" and r.owner_id:
+            creator=db.get(Account,r.owner_id)
+            if creator and creator.role=="business" and not db.get(VerifiedPhone,creator.id): fail(403,"Business owner mobile verification required")
         if a!="submit" and u.role!="admin": fail(403,"Administrator decision required")
         allowed={"submit":{"draft","rejected"},"approve":{"review"},"reject":{"review"},"publish":{"approved"},"archive":{"draft","review","approved","rejected"},"reopen":{"archived","rejected"}}
         if a not in allowed or r.status not in allowed[a]: fail(409,"Invalid review transition")
@@ -385,6 +449,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None):
         db.commit(); return {"destination_id":id,**x.model_dump()}
     @app.post(P+"/media",status_code=201)
     async def upload(request:Request,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        require_business_phone(db,u)
         if u.role not in {"creator","business","admin"}: fail(403,"Contributor role required")
         throttle(db,"media:"+u.id,20,3600)
         if db.scalar(select(func.count()).select_from(Media).where(Media.owner_id==u.id))>=100: fail(409,"Media quota reached")

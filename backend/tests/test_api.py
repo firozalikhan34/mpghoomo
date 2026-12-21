@@ -15,7 +15,13 @@ def instance(tmp_path):
     url=os.getenv("TEST_DATABASE_URL") or "sqlite:///"+str(tmp_path/"test.db")
     if not (make_url(url).database or "").endswith(("_test","test.db")):
         raise RuntimeError("Refuse destructive tests outside dedicated test database")
-    app=create_app(url,ORIGIN,False,"test-secret-123456789012345678901234")
+    def fake_phone(token):
+        from fastapi import HTTPException
+        if not token.startswith("test-phone-"): raise HTTPException(401,"Invalid token")
+        suffix=token.removeprefix("test-phone-")
+        if not suffix.isdigit() or len(suffix)!=9: raise HTTPException(401,"Invalid token")
+        return {"uid":token,"phone_number":"+919"+suffix,"auth_time":now(),"firebase":{"sign_in_provider":"phone"}}
+    app=create_app(url,ORIGIN,False,"test-secret-123456789012345678901234",phone_verifier=fake_phone)
     Base.metadata.drop_all(app.state.engine)
     with TestClient(app,base_url=ORIGIN,headers={"Origin":ORIGIN}) as admin:
         with app.state.factory() as db:
@@ -26,8 +32,11 @@ def instance(tmp_path):
 
 def client(app):
     return TestClient(app,base_url=ORIGIN,headers={"Origin":ORIGIN})
-def reg(c,role,email,via=""):
-    r=c.post(P+"/auth/register",json={"name":"Test "+role,"email":email,"password":PW,"role":role,"via":via})
+def reg(c,role,email,via="",destination=None,token="test-phone-123456789"):
+    data={"name":"Test "+role,"email":email,"password":PW,"role":role,"via":via}
+    if role=="business":
+        data.update(firebase_token=token,business={"title":"Test shop","category":"Local shop","destinationId":destination,"location":"Indore"})
+    r=c.post(P+"/auth/register",json=data)
     assert r.status_code==201,r.text
     return r.json()
 def login_admin(c):
@@ -87,7 +96,7 @@ def test_ownership_media_and_approval(instance):
     app,c=instance;login_admin(c)
     d=publish(c,dest(c))
     with client(app) as creator,client(app) as other:
-        reg(creator,"creator","creator@example.test");reg(other,"business","business@example.test")
+        reg(creator,"creator","creator@example.test");reg(other,"business","business@example.test",destination=d["id"])
         assert creator.post(P+"/records",json={"kind":"ads","data":{}}).status_code==403
         assert creator.post(P+"/media",content=b"fake",headers={"Content-Type":"image/png"}).status_code==422
         buf=io.BytesIO();Image.new("RGB",(20,20),"green").save(buf,"PNG")
@@ -104,7 +113,7 @@ def test_ownership_media_and_approval(instance):
         pub=c.get(P+"/public/creators/"+r["id"]).json()
         assert "email" not in pub["data"] and pub["data"]["image"]==media["url"]
         assert other.get(media["url"]).status_code==200
-        assert other.get(P+"/records").json()==[]
+        assert len(other.get(P+"/records").json())==1
         bad=draft(other,"businesses",{"title":"Local shop","district":"Indore","location":"Village","category":"Other","destinationId":d["id"]})
         bad=decision(other,bad,"submit")
         assert c.post(P+"/records/"+bad["id"]+"/decision",json={"version":bad["version"],"action":"reject"}).status_code==422
@@ -130,3 +139,35 @@ def test_validation_sources_and_rights(instance):
     r=decision(c,r,"submit")
     assert c.post(P+"/records/"+r["id"]+"/decision",json={"version":r["version"],"action":"approve"}).status_code==422
     assert c.post(P+"/records",json={"kind":"ads","data":{"title":"Campaign","advertiser":"Shop","category":"Homepage banner","source":"https://example.org/","start":"2026-99-99"}}).status_code==422
+
+def test_business_mobile_destination_and_catalogue(instance):
+    app,c=instance;login_admin(c)
+    d=publish(c,dest(c))
+    with client(app) as b,client(app) as duplicate:
+        raw={"name":"Owner","email":"hotel@example.test","password":PW,"role":"business",
+             "business":{"title":"Hotel sample","category":"Hotel","destinationId":d["id"],"location":"Indore"}}
+        assert b.post(P+"/auth/register",json=raw).status_code==422
+        assert b.post(P+"/auth/register",json={**raw,"firebase_token":"invalid-token"}).status_code==401
+        assert b.post(P+"/auth/register",json={**raw,"firebase_token":"test-phone-111111111","business":{**raw["business"],"destinationId":"missing"}}).status_code==422
+        response=b.post(P+"/auth/register",json={**raw,"firebase_token":"test-phone-111111111"})
+        assert response.status_code==201,response.text
+        assert response.json()["phone_verified"] is True
+        assert duplicate.post(P+"/auth/register",json={**raw,"email":"duplicate@example.test","firebase_token":"test-phone-111111111"}).status_code==409
+        r=b.get(P+"/records").json()[0]
+        assert r["data"]["category"]=="Hotel" and r["data"]["district"]=="Indore"
+        row={"id":"room-1","name":"Deluxe room","price":"1500","unit":"per night","quantity":5,"capacity":2,"description":"AC","available":True}
+        result=b.put(P+"/records/"+r["id"],json={"version":r["version"],"data":{**r["data"],"offers":[row]}})
+        assert result.status_code==200,result.text
+        r=result.json()
+        assert r["data"]["offers"][0]["quantity"]==5
+        assert b.put(P+"/records/"+r["id"],json={"version":r["version"],"data":{**r["data"],"offers":[{**row,"quantity":-1}]}}).status_code==422
+        r=decision(b,r,"submit");r=decision(c,r,"approve");r=decision(c,r,"publish")
+        pub=c.get(P+"/public/businesses/"+r["id"]).json()["data"]
+        assert pub["offers"][0]["price"]=="1500" and "phone" not in pub and "firebase_token" not in pub
+def test_phone_claim_validation():
+    from backend.phone import verified_claims
+    from fastapi import HTTPException
+    valid={"uid":"test-uid","phone_number":"+919123456789","auth_time":now(),"firebase":{"sign_in_provider":"phone"}}
+    assert verified_claims("some-test-token",lambda t:valid)==("test-uid","+919123456789")
+    for claim in [{**valid,"auth_time":now()-601},{**valid,"firebase":{"sign_in_provider":"password"}},{**valid,"phone_number":"+12025550100"}]:
+        with pytest.raises(HTTPException): verified_claims("some-test-token",lambda t:claim)
