@@ -5,14 +5,17 @@ import io
 import json
 import math
 import re
+import secrets
 import unicodedata
 from datetime import date
 from pathlib import Path
-from fastapi import Depends, Request
+from fastapi import Depends, Request, Response, HTTPException
 from pydantic import Field, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
-from .api import Input, Account, AccountState, Suggestion, SuggestionDetails, Record, Media, Audit, EMAIL, uid, now, fail, clean, https, notify, validate_data
+from .api import Input, Account, AccountState, Suggestion, SuggestionDetails, Record, Media, Audit, PolicyAcceptance, PH, EMAIL, COOKIE, GUEST_ENTRY_ID, GUEST_ENTRY_EMAIL, GUEST_ENTRY_ROLE, uid, now, fail, clean, https, notify, validate_data
+from . import legal, mailer
 
 DISTRICTS=frozenset(json.loads(Path(__file__).with_name("district_catalog.json").read_text(encoding="utf-8"))["districts"])
 CATEGORIES=("Heritage","Nature","Hidden gems","Spiritual","Other")
@@ -45,6 +48,9 @@ class EntryInput(Input):
     rights: bool
     privacy: bool
     photos: list[str]=Field(min_length=1,max_length=5)
+    create_account: bool=False
+    password: str=Field(default="",max_length=128)
+    policy_version: str=Field(default="",max_length=20)
 class DecisionInput(Input):
     status: str
     note: str=Field(min_length=3,max_length=500)
@@ -113,11 +119,30 @@ async def bounded_json(request):
     try: return EntryInput.model_validate_json(data)
     except ValidationError: fail(422,"Check the required entry fields and photo count")
 
-def install(app,P,db_dep,actor,admin,throttle,ip,admin_event):
+def guest_owner(db):
+    # Existing foreign keys need an owner; this non-login identity is not a traveler.
+    u=db.get(Account,GUEST_ENTRY_ID)
+    if not u:
+        try:
+            with db.begin_nested():
+                u=Account(id=GUEST_ENTRY_ID,email=GUEST_ENTRY_EMAIL,password=PH.hash(secrets.token_urlsafe(48)),
+                          name="Internal guest submissions",role=GUEST_ENTRY_ROLE,invite_code=secrets.token_hex(12),referred_by=None,created=now())
+                db.add(u);db.flush()
+        except IntegrityError:
+            u=db.scalar(select(Account).where(Account.id==GUEST_ENTRY_ID).with_for_update())
+    if not u or u.role!=GUEST_ENTRY_ROLE: fail(503,"Guest submission storage unavailable")
+    return u
+
+def install(app,P,db_dep,actor,admin,throttle,ip,admin_event,start_session,safe_user,token_mail):
     @app.post(P+"/entries",status_code=201)
-    async def submit(request:Request,u:Account=Depends(actor),db=Depends(db_dep)):
-        throttle(db,"entry-account:"+u.id,8,86400)
+    async def submit(request:Request,response:Response,db=Depends(db_dep)):
         throttle(db,"entry-ip:"+ip(request),15,86400)
+        u=None
+        if request.cookies.get(COOKIE):
+            try: u=actor(request,db)
+            except HTTPException as exc:
+                if exc.status_code!=401: raise
+        if u: throttle(db,"entry-account:"+u.id,8,86400)
         x=await bounded_json(request)
         d=place_data(x.place)
         if not (x.firsthand and x.rights and x.privacy): fail(422,"Confirm first-hand visit, photo rights and privacy notice")
@@ -133,16 +158,46 @@ def install(app,P,db_dep,actor,admin,throttle,ip,admin_event):
             fail(422,"Enter your name, email and Indian mobile number")
         public_credit=clean(x.public_credit,100) or "MPGhoomo community contributor"
         if "@" in public_credit or re.search(r"\d{7,}",public_credit): fail(422,"Use a display name, not contact details, for public photo credit")
-        db.scalar(select(Account).where(Account.id==u.id).with_for_update())
-        state=db.get(AccountState,u.id)
-        if state and state.suspended: fail(403,"Account suspended")
-        if duplicate(db,d): fail(409,"A destination with this name already exists in the district. Search the catalog first")
-        for r in db.scalars(select(Suggestion).where(Suggestion.author_id==u.id,Suggestion.status=="review",Suggestion.district==d["district"])):
-            if normalized(r.title)==normalized(d["title"]): fail(409,"You already have this place awaiting review")
-        pending=list(db.scalars(select(Suggestion.id).where(Suggestion.author_id==u.id,Suggestion.status=="review").limit(5)))
-        if len(pending)>=5: fail(429,"Wait for existing entries to be reviewed before submitting more")
+        if x.create_account:
+            if u: fail(422,"You are already signed in")
+            if len(x.password)<12 or x.policy_version!=legal.VERSION or email==GUEST_ENTRY_EMAIL:
+                fail(422,"Use at least 12 password characters and accept the current account terms")
+        elif x.password or x.policy_version:
+            fail(422,"Account details require opting in to account creation")
+        if not u:
+            throttle(db,"entry-email:"+email,8,86400)
+            if x.create_account: throttle(db,"register:"+ip(request),12,3600)
         photos=[image_bytes(b) for b in x.photos]
         if len(set(photos))!=len(photos): fail(422,"Choose different photographs")
+        created_account=False
+        if u:
+            db.scalar(select(Account).where(Account.id==u.id).with_for_update())
+            state=db.get(AccountState,u.id)
+            if state and state.suspended: fail(403,"Account suspended")
+        elif x.create_account:
+            if db.scalar(select(Account.id).where(Account.email==email)):
+                fail(409,"Cannot create an account with these details. Sign in or uncheck account creation to submit as a guest.")
+            u=Account(id=uid(),email=email,password=PH.hash(x.password),name=contact_name,role="traveler",
+                      invite_code=secrets.token_hex(12),referred_by=None,created=now())
+            db.add(u)
+            try:
+                db.flush()
+                db.add(PolicyAcceptance(account_id=u.id,version=legal.VERSION,accepted_at=now()))
+            except IntegrityError:
+                db.rollback()
+                fail(409,"Cannot create an account with these details. Sign in or uncheck account creation.")
+            created_account=True
+        else:
+            u=guest_owner(db)
+            db.scalar(select(Account).where(Account.id==u.id).with_for_update())
+        if duplicate(db,d): fail(409,"A destination with this name already exists in the district. Search the catalog first")
+        pending_q=select(Suggestion).where(Suggestion.author_id==u.id,Suggestion.status=="review")
+        if u.role==GUEST_ENTRY_ROLE:
+            pending_q=pending_q.join(SuggestionDetails,SuggestionDetails.suggestion_id==Suggestion.id).where(SuggestionDetails.details["contact_email"].as_string()==email)
+        pending=list(db.scalars(pending_q.limit(5)))
+        if any(r.district==d["district"] and normalized(r.title)==normalized(d["title"]) for r in pending):
+            fail(409,"You already have this place awaiting review")
+        if len(pending)>=5: fail(429,"Wait for existing entries to be reviewed before submitting more")
         sid=uid()
         r=Suggestion(id=sid,author_id=u.id,title=d["title"],district=d["district"],location=d["location"],
                      description=d["description"],source=d["source"],status="review",note="",created=now())
@@ -153,14 +208,18 @@ def install(app,P,db_dep,actor,admin,throttle,ip,admin_event):
         db.add(SuggestionDetails(suggestion_id=sid,details={"place":d,"visited_on":visited.isoformat(),"contact_name":contact_name,
             "contact_email":email,"contact_phone":phone,"public_credit":public_credit,"photo_ids":ids,"consent_version":POLICY,
             "consented_at":now()},published_id=None,decided_at=None))
+        if created_account:
+            start_session(db,u,response,request)
+            if mailer.enabled(): token_mail(db,u,"verify")
+            return {"id":sid,"status":"review","account_created":True,"user":safe_user(u,db)}
         db.commit()
-        return {"id":sid,"status":"review"}
+        return {"id":sid,"status":"review","account_created":False}
     @app.get(P+"/admin/entries/{id}")
     def detail(id:str,u:Account=Depends(admin),db=Depends(db_dep)):
         r=db.get(Suggestion,id);s=db.get(SuggestionDetails,id)
         if not r or not s: fail(404,"Entry not found")
         d=s.details
-        return {"id":r.id,"status":r.status,"note":r.note,"created":r.created,"published_id":s.published_id,
+        return {"id":r.id,"status":r.status,"note":r.note,"created":r.created,"published_id":s.published_id,"guest":r.author_id==GUEST_ENTRY_ID,
                 **d,"map_url":map_url(d["place"]),"photos":[{"id":m,"url":P+"/media/"+m} for m in d["photo_ids"]]}
     @app.put(P+"/admin/entries/{id}")
     def decision(id:str,x:DecisionInput,u:Account=Depends(admin),db=Depends(db_dep)):
@@ -176,7 +235,7 @@ def install(app,P,db_dep,actor,admin,throttle,ip,admin_event):
             s.details={**s.details,"photo_ids":[]}
             r.status="rejected";r.note=note;s.decided_at=now()
             admin_event(db,u,id,"entry-rejected",note)
-            notify(db,r.author_id,"Place entry reviewed","Your place was not approved. Read the review note.","/live/#suggest")
+            if r.author_id!=GUEST_ENTRY_ID: notify(db,r.author_id,"Place entry reviewed","Your place was not approved. Read the review note.","/live/#suggest")
             db.commit();return {"id":id,"status":"rejected"}
         if not x.verified or x.place is None: fail(422,"Verify location, sources, photos and public details before publishing")
         d=place_data(x.place)
@@ -219,6 +278,6 @@ def install(app,P,db_dep,actor,admin,throttle,ip,admin_event):
         s.details={**s.details,"photo_ids":ids,"approved_place":d}
         s.published_id=rid;s.decided_at=now();r.status="published";r.note=note
         admin_event(db,u,id,"entry-published",note)
-        notify(db,r.author_id,"Your discovery is live","Your place entry has been reviewed and published.","/#place/"+rid)
+        if r.author_id!=GUEST_ENTRY_ID: notify(db,r.author_id,"Your discovery is live","Your place entry has been reviewed and published.","/#place/"+rid)
         db.commit()
         return {"id":id,"status":"published","destination_id":rid}

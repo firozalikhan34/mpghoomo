@@ -40,7 +40,7 @@ def reg(c,role,email,via="",destination=None,token="test-phone-123456789"):
     assert r.status_code==201,r.text
     return r.json()
 def login_admin(c):
-    r=c.post(P+"/auth/login",json={"email":"admin@example.test","password":PW})
+    r=c.post(P+"/auth/admin/login",json={"email":"admin@example.test","password":PW})
     assert r.status_code==200,r.text
     assert "httponly" in r.headers["set-cookie"].lower()
     return r.json()
@@ -240,11 +240,11 @@ def test_bulk_draft_validation_and_admin_mfa(instance):
     with app.state.factory() as db:
         db.add(AdminMFA(account_id=u["id"],encrypted_secret=encrypt("test-secret-123456789012345678901234",key),last_counter=-1));db.commit()
     c.post(P+"/auth/logout")
-    assert c.post(P+"/auth/login",json={"email":"admin@example.test","password":PW}).status_code==401
+    assert c.post(P+"/auth/admin/login",json={"email":"admin@example.test","password":PW}).status_code==401
     code=pyotp.TOTP(key).now()
-    assert c.post(P+"/auth/login",json={"email":"admin@example.test","password":PW,"otp":code}).status_code==200
+    assert c.post(P+"/auth/admin/login",json={"email":"admin@example.test","password":PW,"otp":code}).status_code==200
     c.post(P+"/auth/logout")
-    assert c.post(P+"/auth/login",json={"email":"admin@example.test","password":PW,"otp":code}).status_code==401
+    assert c.post(P+"/auth/admin/login",json={"email":"admin@example.test","password":PW,"otp":code}).status_code==401
 def test_scheduled_ads(instance):
     app,c=instance;login_admin(c)
     r=publish(c,draft(c,"ads",{"title":"Local offer","advertiser":"Shop","category":"Homepage banner","source":"https://example.org/","start":"2020-01-01","end":"2099-12-31"}))
@@ -588,7 +588,7 @@ def test_full_place_entry_review_and_publication(instance):
     app,c=instance;login_admin(c)
     payload=entry_payload()
     with client(app) as guest,client(app) as traveler,client(app) as other:
-        assert guest.post(P+"/entries",json=payload).status_code==401
+        assert guest.get(P+"/suggestions").status_code==401
         reg(traveler,"traveler","entry-author@example.test")
         reg(other,"traveler","entry-other@example.test")
         assert traveler.post(P+"/entries",json={**payload,"rights":False}).status_code==422
@@ -663,3 +663,53 @@ def test_entry_input_and_district_master():
     for bad in [{**data,"district":"Not a district"},{**data,"latitude":0},{**data,"longitude":float("nan")},{**data,"source":"http://example.org"}]:
         with pytest.raises(HTTPException): place_data(PlaceInput(**bad))
     assert len(image_bytes(entry_payload()["photos"][0]))>0
+
+def test_separate_admin_and_traveler_login(instance):
+    app,c=instance
+    assert c.post(P+"/auth/login",json={"email":"admin@example.test","password":PW}).status_code==401
+    login_admin(c)
+    with client(app) as guest:
+        reg(guest,"traveler","normal-user@example.test")
+        guest.post(P+"/auth/logout")
+        assert guest.post(P+"/auth/admin/login",json={"email":"normal-user@example.test","password":PW}).status_code==401
+        assert guest.get(P+"/auth/me").status_code==401
+        assert guest.post(P+"/auth/login",json={"email":"normal-user@example.test","password":PW}).status_code==200
+
+def test_guest_and_optional_traveler_entry(instance):
+    from backend.api import GUEST_ENTRY_ID, PolicyAcceptance
+    from backend import legal
+    from sqlalchemy import select
+    app,c=instance;login_admin(c)
+    with client(app) as guest,client(app) as other:
+        p=entry_payload("Guest viewpoint")
+        result=guest.post(P+"/entries",json=p)
+        assert result.status_code==201,result.text
+        assert result.json()["account_created"] is False
+        sid=result.json()["id"]
+        assert guest.get(P+"/auth/me").status_code==401
+        assert c.get(P+"/admin/metrics").json()["accounts"]==0
+        assert all(row["id"]!=GUEST_ENTRY_ID for row in c.get(P+"/admin/users").json())
+        detail=c.get(P+"/admin/entries/"+sid).json()
+        assert detail["guest"] is True
+        assert guest.get(detail["photos"][0]["url"]).status_code!=200
+        reg(other,"traveler","other-guest-test@example.test")
+        assert other.get(detail["photos"][0]["url"]).status_code!=200
+        assert guest.post(P+"/entries",json=p).status_code==409
+        p2={**entry_payload("Account viewpoint"),"contact_email":"optional-entry@example.test","create_account":True,"password":PW,"policy_version":legal.VERSION}
+        assert guest.post(P+"/entries",json={**p2,"rights":False}).status_code==422
+        assert guest.get(P+"/auth/me").status_code==401
+        with app.state.factory() as db:
+            assert db.scalar(select(Account).where(Account.email==p2["contact_email"])) is None
+        result=guest.post(P+"/entries",json=p2)
+        assert result.status_code==201,result.text
+        data=result.json()
+        assert data["account_created"] and data["user"]["role"]=="traveler"
+        assert guest.get(P+"/auth/me").json()["email"]==p2["contact_email"]
+        assert [r["id"] for r in guest.get(P+"/suggestions").json()]==[data["id"]]
+        with app.state.factory() as db:
+            assert db.get(PolicyAcceptance,data["user"]["id"]).version==legal.VERSION
+        assert c.get(P+"/admin/metrics").json()["accounts"]==2
+        guest.post(P+"/auth/logout")
+        assert guest.post(P+"/entries",json={**p2,"place":{**p2["place"],"title":"Duplicate account attempt"}}).status_code==409
+        assert guest.get(P+"/auth/me").status_code==401
+        assert c.put(P+"/admin/entries/"+sid,json={"status":"rejected","note":"Test guest review"}).status_code==200

@@ -27,6 +27,9 @@ from .business import BUSINESS_TYPES, LEGACY_TYPES, offers
 
 TYPES = ("destinations", "attractions", "gallery", "businesses", "creators", "reels", "ads", "knowledge")
 ROLES = ("traveler", "creator", "business")
+GUEST_ENTRY_ROLE = "system"
+GUEST_ENTRY_EMAIL = "guest-entries@mpghoomo.invalid"
+GUEST_ENTRY_ID = "00000000000000000000000000000001"
 OWNER_TYPES = {"creator": {"creators", "reels"}, "business": {"businesses"}}
 COOKIE = "mpghoomo_session"
 PH = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
@@ -462,7 +465,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         s = db.get(LoginSession, digest(token)) if 32 <= len(token) <= 128 else None
         if not s or s.expires <= now(): fail(401, "Sign in required")
         u = db.get(Account, s.account_id)
-        if not u: fail(401, "Sign in required")
+        if not u or u.role not in (*ROLES,"admin"): fail(401, "Sign in required")
         st=db.get(AccountState,u.id)
         if st and st.suspended: fail(403,"Account suspended")
         if u.role=="admin" and os.getenv("APP_ENV")=="production" and not db.get(AdminMFA,u.id): fail(403,"Administrator MFA setup required")
@@ -519,7 +522,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def register(x:Register,request:Request,response:Response,db:Session=Depends(db_dep)):
         throttle(db,"register:"+ip(request),12,3600)
         email=email_value(x.email)
-        if x.role not in ROLES or not x.name.strip(): fail(422,"Invalid registration")
+        if x.role not in ROLES or not x.name.strip() or email==GUEST_ENTRY_EMAIL: fail(422,"Invalid registration")
         if (x.policy_version or os.getenv("APP_ENV")=="production") and x.policy_version!=legal.VERSION: fail(422,"Accept the current terms and privacy notice before registering")
         business=None
         if x.role=="business":
@@ -555,15 +558,14 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
             attach_phone(db,u,x.firebase_token); db.commit()
         except IntegrityError: db.rollback(); fail(409,"Mobile number already registered")
         return safe_user(u,db)
-    @app.post(P+"/auth/login")
-    def login(x:Login,request:Request,response:Response,db:Session=Depends(db_dep)):
+    def login_account(x,request,response,db,administrator=False):
         email=email_value(x.email)
         throttle(db,"login-ip:"+ip(request),60)
         throttle(db,"login-account:"+email,12)
         u=db.scalar(select(Account).where(Account.email==email))
         try: valid=PH.verify(u.password if u else DUMMY,x.password)
         except VerificationError: valid=False
-        if not u or not valid: fail(401,"Invalid email or password")
+        if not u or not valid or u.role not in (*ROLES,"admin") or (u.role=="admin")!=administrator: fail(401,"Invalid email or password")
         st=db.get(AccountState,u.id)
         if st and st.suspended: fail(403,"Account suspended")
         if u.role=="admin":
@@ -576,6 +578,12 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if PH.check_needs_rehash(u.password): u.password=PH.hash(x.password)
         start_session(db,u,response,request)
         return safe_user(u,db)
+    @app.post(P+"/auth/login")
+    def login(x:Login,request:Request,response:Response,db:Session=Depends(db_dep)):
+        return login_account(x,request,response,db)
+    @app.post(P+"/auth/admin/login")
+    def admin_login(x:Login,request:Request,response:Response,db:Session=Depends(db_dep)):
+        return login_account(x,request,response,db,administrator=True)
     @app.get(P+"/auth/me")
     def me(u:Account=Depends(actor),db:Session=Depends(db_dep)): return safe_user(u,db)
     @app.post(P+"/auth/logout")
@@ -670,7 +678,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return {"count":len(result),"ids":result}
     @app.get(P+"/admin/users")
     def users(q:str="",limit:int=100,offset:int=0,u:Account=Depends(admin),db:Session=Depends(db_dep)):
-        stmt=select(Account)
+        stmt=select(Account).where(Account.role!=GUEST_ENTRY_ROLE)
         if q.strip(): stmt=stmt.where((Account.email.contains(q[:100],autoescape=True))|(Account.name.contains(q[:100],autoescape=True)))
         rows=db.scalars(stmt.order_by(Account.created.desc(),Account.id).offset(max(0,offset)).limit(min(max(1,limit),100)))
         out=[]
@@ -682,7 +690,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def user_decision(id:str,x:AccountDecision,u:Account=Depends(admin),db:Session=Depends(db_dep)):
         target=db.scalar(select(Account).where(Account.id==id).with_for_update())
         if not target: fail(404,"Account not found")
-        if target.role=="admin": fail(403,"Administrator accounts are managed through the protected CLI")
+        if target.role in {"admin",GUEST_ENTRY_ROLE}: fail(403,"Protected accounts are managed through the protected CLI")
         if db.get(DeletedAccount,id): fail(409,"Deleted account cannot be restored")
         if not x.note.strip(): fail(422,"Reason required")
         st=account_state(db,id);st.suspended=x.suspended;st.reason=x.note.strip()
@@ -797,7 +805,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r=db.scalar(select(MailToken).where(MailToken.token_hash==digest(token)).with_for_update())
         if not r or r.purpose!=purpose or r.expires<=now(): fail(400,"Invalid or expired link")
         u=db.get(Account,r.account_id)
-        if not u or not active(db,u.id): fail(400,"Invalid or expired link")
+        if not u or u.role==GUEST_ENTRY_ROLE or not active(db,u.id): fail(400,"Invalid or expired link")
         db.delete(r)
         return u
     @app.post(P+"/auth/verify-email")
@@ -811,7 +819,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         throttle(db,"reset-email:"+email,4,3600)
         if not mailer.enabled(): fail(503,"Email delivery not configured")
         u=db.scalar(select(Account).where(Account.email==email))
-        if u and active(db,u.id): token_mail(db,u,"reset")
+        if u and u.role!=GUEST_ENTRY_ROLE and active(db,u.id): token_mail(db,u,"reset")
         return {"ok":True}
     @app.post(P+"/auth/reset-password")
     def reset(x:ResetPassword,db:Session=Depends(db_dep)):
@@ -1007,7 +1015,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         db.commit(); return {"accepted":True}
     @app.get(P+"/admin/metrics")
     def metrics(u:Account=Depends(admin),db:Session=Depends(db_dep)):
-        return {"pending_entries":db.scalar(select(func.count()).select_from(Suggestion).where(Suggestion.status=="review")),"pending_reviews":db.scalar(select(func.count()).select_from(Review).where(Review.status=="review")),"suspended_accounts":db.scalar(select(func.count()).select_from(AccountState).where(AccountState.suspended.is_(True))),"accounts":db.scalar(select(func.count()).select_from(Account).where(Account.role!="admin")),
+        return {"pending_entries":db.scalar(select(func.count()).select_from(Suggestion).where(Suggestion.status=="review")),"pending_reviews":db.scalar(select(func.count()).select_from(Review).where(Review.status=="review")),"suspended_accounts":db.scalar(select(func.count()).select_from(AccountState).where(AccountState.suspended.is_(True))),"accounts":db.scalar(select(func.count()).select_from(Account).where(Account.role.in_(ROLES))),
                 "referred_registrations":db.scalar(select(func.count()).select_from(Account).where(Account.referred_by.is_not(None))),
                 "published_records":db.scalar(select(func.count()).select_from(Record).where(Record.published.is_not(None))),
                 "events":[{"key":m.key,"count":m.count} for m in db.scalars(select(Metric).order_by(Metric.key.desc()).limit(200))]}
@@ -1048,7 +1056,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         db.execute(update(Notice).where(Notice.account_id==u.id).values(read=True))
         db.commit();response.delete_cookie(COOKIE,path="/");return {"ok":True,"retained":"Pseudonymized transaction and audit records; external provider data and backups follow their retention policies"}
     from .entries import install as install_entries
-    install_entries(app,P,db_dep,actor,admin,throttle,ip,admin_event)
+    install_entries(app,P,db_dep,actor,admin,throttle,ip,admin_event,start_session,safe_user,token_mail)
     from .commerce import install
     install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,origin,admin_event)
     return app
