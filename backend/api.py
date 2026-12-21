@@ -718,7 +718,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         cfg=adsense_config();settings=settings_data(db)
         cfg["enabled"]=cfg["enabled"] and all(settings.get(k) for k in ("operator_name","operator_address","contact_email")) and bool(db.scalar(select(func.count()).select_from(Record).where(Record.kind=="destinations",Record.published.is_not(None))))
         return cfg
-    @app.get("/ads.txt",include_in_schema=False)
+    @app.api_route("/ads.txt",methods=["GET","HEAD"],include_in_schema=False)
     def ads_txt():
         publisher=adsense_config()["publisher"]
         return Response(("google.com, "+publisher+", DIRECT, f08c47fec0942fa0\n") if publisher else "",media_type="text/plain")
@@ -727,7 +727,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
             return legal.render(origin,settings_data(db),slug)
         return page
     for slug in legal.PAGES:
-        app.add_api_route("/"+slug+".html",legal_handler(slug),methods=["GET"],response_class=HTMLResponse,include_in_schema=False,name="trust_"+slug)
+        app.add_api_route("/"+slug+".html",legal_handler(slug),methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False,name="trust_"+slug)
     @app.post(P+"/support",status_code=201)
     def support_request(x:SupportInput,request:Request,db:Session=Depends(db_dep)):
         throttle(db,"support-ip:"+ip(request),8,3600)
@@ -904,17 +904,17 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r.status="approved" if x.approved else "rejected";admin_event(db,u,id,"review-"+r.status,x.note);notify(db,r.author_id,"Traveler review","Your review was "+r.status,"/live/#reviews/"+r.destination_id);db.commit();return {"ok":True}
     def published_destinations(db):
         return [public(r) for r in db.scalars(select(Record).where(Record.kind=="destinations",Record.published.is_not(None)).order_by(Record.id))]
-    @app.get("/destinations/",response_class=HTMLResponse,include_in_schema=False)
+    @app.api_route("/destinations/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_directory(db:Session=Depends(db_dep)):
         return seo.directory(origin,published_destinations(db))
-    @app.get("/destinations/{id}/",response_class=HTMLResponse,include_in_schema=False)
+    @app.api_route("/destinations/{id}/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_detail(id:str,db:Session=Depends(db_dep)):
         r=db.get(Record,id)
         if not r or r.kind!="destinations" or r.published is None: fail(404,"Destination not found")
         rows=db.scalars(select(Record).where(Record.published_destination_id==id,Record.published.is_not(None),Record.kind!="ads"))
         return seo.destination(origin,public(r),[public(x) for x in rows])
     categories={"nature":"Nature","heritage":"Heritage","spiritual":"Spiritual","hidden-gems":"Hidden gems"}
-    @app.get("/guides/",response_class=HTMLResponse,include_in_schema=False)
+    @app.api_route("/guides/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_guides(db:Session=Depends(db_dep)):
         body='<section class="g9-panel"><h1>MP travel guides</h1><div class="g9-nearby">'+''.join(seo.link("/guides/"+k+"/",v) for k,v in categories.items())+seo.link("/guides/near-indore/","Near Indore")+seo.link("/guides/near-bhopal/","Near Bhopal")+'</div></section>'
         return seo.guide(origin,"/guides/","MP travel guides","Explore by interest.",body)
@@ -933,7 +933,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
             return 6371*2*asin(sqrt(min(1,max(0,a))))
         nearby=sorted([r for r in rows if distance(r)<=100],key=distance)
         return seo.guide(origin,"/guides/"+kind+"/","Places near "+city,"Published places within 100 km straight-line distance.",'<section class="g9-panel"><h1>Places near '+city+'</h1><p>Within 100 km straight-line distance; road distance may differ.</p></section>'+seo.cards(nearby))
-    @app.get("/sitemap.xml",include_in_schema=False)
+    @app.api_route("/sitemap.xml",methods=["GET","HEAD"],include_in_schema=False)
     def sitemap(db:Session=Depends(db_dep)):
         paths=["/","/destinations/","/guides/"]+legal.paths()+["/guides/"+x+"/" for x in [*categories,"near-indore","near-bhopal"]]+["/destinations/"+r["id"]+"/" for r in published_destinations(db)]
         return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join("<url><loc>"+seo.e(origin+p)+"</loc></url>" for p in paths)+"</urlset>",media_type="application/xml")

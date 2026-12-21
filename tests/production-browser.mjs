@@ -1,10 +1,12 @@
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
-const base="http://127.0.0.1:8765";
+const base=process.env.BROWSER_BASE_URL||"http://127.0.0.1:8765";
 const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1365,height:900}});
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ for(const path of ["/app.mjs","/discovery.mjs","/admin/entry.mjs","/live/client.mjs"]){const r=await page.request.get(base+path);assert.equal(r.status(),200,path);assert.match(r.headers()["content-type"],/^(application|text)\/javascript\b/,path);assert.equal(r.headers()["x-content-type-options"],"nosniff",path);}
+ const empty=await browser.newPage();await empty.route("**/api/v1/catalog",async route=>{const response=await route.fetch();const data=await response.json();await route.fulfill({response,json:{...data,records:[]}});});await empty.goto(base+"/");await empty.locator(".mp-empty-hero").waitFor();assert.equal(await empty.locator(".mp-tile").count(),0);assert.equal(await empty.locator(".mp-reading-room").count(),1);await empty.close();
  await page.goto(base+"/");await page.locator(".mp-hero").waitFor();assert.match(await page.locator(".d-hero-label").innerText(),/Test heritage village/);assert.equal(await page.locator(".mp-tile").filter({hasText:"Kalakund"}).count(),0);
  await page.goto(base+"/#place/browser-place");await page.locator(".v4-root").waitFor();assert.match(await page.locator("#v4-attractions").innerText(),/Test attraction/);
  await page.locator("[data-v4-visited]").click();await page.locator("[data-v4-visited][aria-pressed=true]").waitFor();

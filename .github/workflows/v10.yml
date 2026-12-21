@@ -58,9 +58,11 @@ jobs:
       - run: pip install -r backend/requirements.txt
       - run: npm install --no-save --no-package-lock playwright@^1.51.1
       - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y nginx
       - name: Stage production web and run browser smoke
         env:
-          APP_ORIGIN: http://127.0.0.1:8765
+          APP_ORIGIN: http://127.0.0.1:8766
+          BROWSER_BASE_URL: http://127.0.0.1:8766
           COOKIE_SECURE: '0'
           DATABASE_URL: sqlite:////tmp/mpghoomo_browser_test.db
           BROWSER_WEB_ROOT: /tmp/mpghoomo-browser-web
@@ -72,4 +74,13 @@ jobs:
             if curl -fsS http://127.0.0.1:8765/api/v1/health; then break; fi
             sleep 1
           done
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("deploy/nginx.example.conf").read_text().replace("listen 443 ssl;","listen 127.0.0.1:8766;").replace("server_name YOUR_DOMAIN;","server_name 127.0.0.1;").replace("/var/www/mpghoomo/current","/tmp/mpghoomo-browser-web").replace("127.0.0.1:8015","127.0.0.1:8765")
+          p="\n".join(line for line in p.splitlines() if not line.strip().startswith(("ssl_certificate ","ssl_certificate_key ")))
+          Path("/tmp/mpghoomo-test-nginx.conf").write_text("pid /tmp/mpghoomo-test-nginx.pid;\nerror_log /tmp/mpghoomo-test-nginx.log;\nevents {}\nhttp { include /etc/nginx/mime.types; default_type application/octet-stream;\n"+p+"\n}\n")
+          PY
+          sudo nginx -t -c /tmp/mpghoomo-test-nginx.conf
+          sudo nginx -c /tmp/mpghoomo-test-nginx.conf
+          curl -fsS "$BROWSER_BASE_URL/api/v1/health"
           node tests/production-browser.mjs
