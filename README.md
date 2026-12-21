@@ -90,3 +90,7 @@ Corrected Ghoomo AI banner spacing and business onboarding. 27 specific business
 
 ## V10.2–V10.6 consolidated integration
 The production public UI, original-design admin, dynamic SEO, community workflows, account security and category-specific business extensions are connected to the server. See [upgrade and remaining launch gates](docs/v10.2-integration.md). GitHub Pages remains a static preview; no production deployment is implied.
+
+
+## V11
+Booking calendar, direct-merchant hosted payment links, local ad invoices, Hindi UI, in-app notifications, account deletion, and deployment/backup/preflight tooling. See [V11 launch guide](docs/v11-launch.md). Live services require configuration and tests. Staff permissions and business document verification intentionally excluded.

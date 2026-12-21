@@ -64,6 +64,58 @@ class Account(Base):
     invite_code: Mapped[str] = mapped_column(String(32), unique=True)
     referred_by: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
     created: Mapped[int] = mapped_column(Integer)
+class Notice(Base):
+    __tablename__="notifications"
+    id: Mapped[str]=mapped_column(String(32),primary_key=True)
+    account_id: Mapped[str]=mapped_column(ForeignKey("accounts.id"),index=True)
+    title: Mapped[str]=mapped_column(String(120))
+    body: Mapped[str]=mapped_column(Text)
+    path: Mapped[str]=mapped_column(String(200))
+    read: Mapped[bool]=mapped_column(Boolean,default=False)
+    created: Mapped[int]=mapped_column(Integer)
+class Order(Base):
+    __tablename__="commerce_orders"
+    id: Mapped[str]=mapped_column(String(32),primary_key=True)
+    kind: Mapped[str]=mapped_column(String(12),index=True)
+    buyer_id: Mapped[str]=mapped_column(ForeignKey("accounts.id"),index=True)
+    seller_id: Mapped[str|None]=mapped_column(ForeignKey("accounts.id"),nullable=True,index=True)
+    record_id: Mapped[str]=mapped_column(ForeignKey("content_records.id"),index=True)
+    offer_id: Mapped[str]=mapped_column(String(80))
+    title: Mapped[str]=mapped_column(String(500))
+    start: Mapped[str]=mapped_column(String(10))
+    end: Mapped[str]=mapped_column(String(10))
+    quantity: Mapped[int]=mapped_column(Integer)
+    guests: Mapped[int]=mapped_column(Integer)
+    amount: Mapped[int]=mapped_column(Integer)
+    method: Mapped[str]=mapped_column(String(12))
+    status: Mapped[str]=mapped_column(String(24),index=True)
+    request_id: Mapped[str]=mapped_column(String(80))
+    attempted: Mapped[bool]=mapped_column(Boolean,default=False)
+    provider_id: Mapped[str]=mapped_column(String(80))
+    payment_id: Mapped[str]=mapped_column(String(80))
+    payment_url: Mapped[str]=mapped_column(String(500))
+    expires: Mapped[int]=mapped_column(Integer)
+    created: Mapped[int]=mapped_column(Integer)
+    updated: Mapped[int]=mapped_column(Integer)
+class OrderDay(Base):
+    __tablename__="commerce_days"
+    order_id: Mapped[str]=mapped_column(ForeignKey("commerce_orders.id"),primary_key=True)
+    day: Mapped[str]=mapped_column(String(10),primary_key=True,index=True)
+    record_id: Mapped[str]=mapped_column(String(80),index=True)
+    offer_id: Mapped[str]=mapped_column(String(80))
+    quantity: Mapped[int]=mapped_column(Integer)
+class InventoryOverride(Base):
+    __tablename__="inventory_overrides"
+    record_id: Mapped[str]=mapped_column(ForeignKey("content_records.id"),primary_key=True)
+    offer_id: Mapped[str]=mapped_column(String(80),primary_key=True)
+    day: Mapped[str]=mapped_column(String(10),primary_key=True)
+    quantity: Mapped[int]=mapped_column(Integer)
+class DeletedAccount(Base):
+    __tablename__="deleted_accounts"
+    account_id: Mapped[str]=mapped_column(ForeignKey("accounts.id"),primary_key=True)
+    created: Mapped[int]=mapped_column(Integer)
+def notify(db,aid,title,body,path):
+    if aid: db.add(Notice(id=uid(),account_id=aid,title=title[:120],body=body[:1000],path=path,read=False,created=now()))
 class AdminMFA(Base):
     __tablename__ = "admin_mfa"
     account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"),primary_key=True)
@@ -188,6 +240,9 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 class BulkDestinations(Input):
     rows: list[dict] = Field(min_length=1,max_length=100)
+class DeleteAccountInput(Input):
+    password: str=Field(min_length=1,max_length=128)
+    confirmation: str=Field(max_length=20)
 class AccountDecision(Input):
     suspended: bool
     note: str = Field(min_length=1,max_length=500)
@@ -264,6 +319,8 @@ FIELDS = {
     "ads": {"title", "advertiser", "destinationId", "category", "image", "credit", "license", "source", "start", "end", "description", "mediaId"},
     "knowledge": {"title", "destinationId", "category", "description", "source", "checked"},
 }
+for _fields in FIELDS.values(): _fields.update({"title_hi","description_hi"})
+FIELDS["destinations"].add("headline_hi")
 REQUIRED = {
     "destinations": {"title", "hindi", "district", "category", "latitude", "longitude", "description"},
     "attractions": {"title", "destinationId", "category"},
@@ -286,7 +343,7 @@ def validate_data(kind, data, db, actor=None, publish=False):
         elif k in ("featured", "hidden"):
             if not isinstance(v, bool): fail(422, "Boolean required")
         else:
-            v = clean(v, 2000 if k == "description" else 800 if k in ("source", "image","website","portfolio") else 300)
+            v = clean(v, 2000 if k in {"description","description_hi"} else 800 if k in ("source", "image","website","portfolio") else 300)
             if k in ("source", "image","website","portfolio"): v = https(v)
             if k=="public_contact" and v and not re.fullmatch(r"\+91[6-9]\d{9}",v): fail(422,"Public contact must be an opt-in Indian mobile number in +91 format")
         out[k] = v
@@ -455,6 +512,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
                 db.add(r); audit(db,u,r,"create")
             start_session(db,u,response,request)
         except IntegrityError: db.rollback(); fail(409,"Unable to register with these details")
+        if mailer.enabled(): token_mail(db,u,"verify")
         return safe_user(u,db)
     @app.post(P+"/auth/verify-phone")
     def verify_phone(x:PhoneProof,request:Request,u:Account=Depends(actor),db:Session=Depends(db_dep)):
@@ -536,6 +594,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r=locked(db,id); owner(r,u)
         if r.version!=x.version: fail(409,"Record changed; reload")
         a=x.action
+        if a in {"approve","publish"} and r.owner_id and db.get(DeletedAccount,r.owner_id): fail(409,"Deleted account listing cannot be published")
         if a in {"approve","publish"} and r.kind=="businesses" and r.owner_id:
             creator=db.get(Account,r.owner_id)
             if creator and creator.role=="business" and not db.get(VerifiedPhone,creator.id): fail(403,"Business owner mobile verification required")
@@ -546,10 +605,15 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if a in {"submit","approve","publish"}: validate_data(r.kind,r.draft,db,u,a in {"approve","publish"})
         if a=="archive" and r.kind=="destinations" and db.scalar(select(func.count()).select_from(Record).where(Record.published_destination_id==r.id)): fail(409,"Archive published dependent records first")
         if a=="publish":
+            if r.kind=="ads":
+                bills=list(db.scalars(select(Order).where(Order.record_id==r.id,Order.kind=="ad")))
+                if bills and max(bills,key=lambda x:(x.created,x.id)).status not in {"paid","completed"}: fail(409,"Advertising invoice must be paid before publication")
             r.published=dict(r.draft); r.published_media_id=r.draft.get("mediaId") or None; r.published_destination_id=r.draft.get("destinationId") or None
         if a=="archive": r.published=None; r.published_media_id=None; r.published_destination_id=None
         r.status={"submit":"review","approve":"approved","reject":"rejected","publish":"approved","archive":"archived","reopen":"draft"}[a]
-        r.review_note=x.note.strip(); r.version+=1; r.updated=now(); audit(db,u,r,a,r.review_note); db.commit(); return private(r)
+        r.review_note=x.note.strip(); r.version+=1; r.updated=now(); audit(db,u,r,a,r.review_note)
+        if r.owner_id and r.owner_id!=u.id: notify(db,r.owner_id,"Listing review",r.draft.get("title","Listing")+" · "+a,"/live/#workspace")
+        db.commit(); return private(r)
     def admin_event(db,u,target,action,note=""):
         db.add(AdminEvent(id=uid(),actor_id=u.id,target=target,action=action,note=note,at=now()))
     def account_state(db,id):
@@ -587,6 +651,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         target=db.scalar(select(Account).where(Account.id==id).with_for_update())
         if not target: fail(404,"Account not found")
         if target.role=="admin": fail(403,"Administrator accounts are managed through the protected CLI")
+        if db.get(DeletedAccount,id): fail(409,"Deleted account cannot be restored")
         if not x.note.strip(): fail(422,"Reason required")
         st=account_state(db,id);st.suspended=x.suspended;st.reason=x.note.strip()
         if x.suspended: db.execute(delete(LoginSession).where(LoginSession.account_id==id))
@@ -595,7 +660,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     @app.get(P+"/admin/operations")
     def operations(u:Account=Depends(admin),db:Session=Depends(db_dep)):
         return [{"id":x.id,"actor_id":x.actor_id,"target":x.target,"action":x.action,"note":x.note,"at":x.at} for x in db.scalars(select(AdminEvent).order_by(AdminEvent.at.desc(),AdminEvent.id).limit(200))]
-    defaults={"name":"MPGhoomo","tagline":"Feel Madhya Pradesh.","hindi":"घूमो दिल से.","contact_email":"","logo":"","hero_ids":[],"districts":[],"towns":[]}
+    defaults={"name":"MPGhoomo","tagline":"Feel Madhya Pradesh.","hindi":"घूमो दिल से.","contact_email":"","logo":"","hero_ids":[],"districts":[],"towns":[],"operator_name":"","operator_address":""}
     def settings_data(db):
         st=db.get(SiteSetting,"site")
         return {**defaults,**(st.value if st else {})}
@@ -605,7 +670,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def set_settings(x:SettingInput,u:Account=Depends(admin),db:Session=Depends(db_dep)):
         if set(x.data)-set(defaults): fail(422,"Unknown setting")
         d={**settings_data(db),**x.data}
-        for k,n in [("name",80),("tagline",180),("hindi",180),("contact_email",254),("logo",800)]:
+        for k,n in [("name",80),("tagline",180),("hindi",180),("contact_email",254),("logo",800),("operator_name",160),("operator_address",500)]:
             d[k]=clean(d[k],n)
         if not d["name"]: fail(422,"Site name required")
         if d["contact_email"] and not EMAIL.fullmatch(d["contact_email"]): fail(422,"Invalid contact email")
@@ -620,12 +685,33 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if st: st.value=d
         else: db.add(SiteSetting(key="site",value=d))
         admin_event(db,u,"site","settings");db.commit();return d
+    def adsense_config():
+        publisher=os.getenv("ADSENSE_PUBLISHER","")
+        slot=os.getenv("ADSENSE_SLOT","")
+        return {"publisher":publisher if re.fullmatch(r"pub-\d{16}",publisher) else "","slot":slot if re.fullmatch(r"\d{6,20}",slot) else "","enabled":os.getenv("ADSENSE_ENABLED")=="1" and os.getenv("ADSENSE_CMP_READY")=="1" and bool(re.fullmatch(r"pub-\d{16}",publisher) and re.fullmatch(r"\d{6,20}",slot))}
+    @app.get(P+"/public-ad-config")
+    def public_ad_config(): return adsense_config()
+    @app.get("/ads.txt",include_in_schema=False)
+    def ads_txt():
+        publisher=adsense_config()["publisher"]
+        return Response(("google.com, "+publisher+", DIRECT, f08c47fec0942fa0\n") if publisher else "",media_type="text/plain")
+    @app.get("/privacy.html",response_class=HTMLResponse,include_in_schema=False)
+    def privacy_page(db:Session=Depends(db_dep)):
+        from .legal import render
+        return render(origin,settings_data(db),"privacy")
+    @app.get("/terms.html",response_class=HTMLResponse,include_in_schema=False)
+    def terms_page(db:Session=Depends(db_dep)):
+        from .legal import render
+        return render(origin,settings_data(db),"terms")
     @app.get(P+"/public-ads")
     def public_ads(placement:str="Homepage banner",destination_id:str="",db:Session=Depends(db_dep)):
         if placement not in {"Homepage banner","Destination page","Local directory","Creator feed"}: fail(422,"Unknown placement")
         today=date.today().isoformat()
         rows=db.scalars(select(Record).where(Record.kind=="ads",Record.published.is_not(None)).order_by(Record.id).limit(500)).all()
-        return [public(r) for r in rows if r.published.get("category")==placement and (not r.published.get("destinationId") or r.published.get("destinationId")==destination_id) and (not r.published.get("start") or r.published["start"]<=today) and (not r.published.get("end") or r.published["end"]>=today)][:8]
+        def settled(r):
+            bills=list(db.scalars(select(Order).where(Order.record_id==r.id,Order.kind=="ad").order_by(Order.created.desc(),Order.id.desc()).limit(1)))
+            return not bills or bills[0].status in {"paid","completed"}
+        return [public(r) for r in rows if settled(r) and r.published.get("category")==placement and (not r.published.get("destinationId") or r.published.get("destinationId")==destination_id) and (not r.published.get("start") or r.published["start"]<=today) and (not r.published.get("end") or r.published["end"]>=today)][:8]
     @app.get(P+"/catalog")
     def catalog(db:Session=Depends(db_dep)):
         # Single consistent published snapshot. Never include draft revisions, private IDs or ad records.
@@ -714,7 +800,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r=db.get(Suggestion,id)
         if not r: fail(404,"Suggestion not found")
         if x.status not in {"accepted","rejected"} or not x.note.strip(): fail(422,"Decision and note required")
-        r.status=x.status;r.note=x.note.strip();admin_event(db,u,id,"suggestion-"+x.status,r.note);db.commit()
+        r.status=x.status;r.note=x.note.strip();admin_event(db,u,id,"suggestion-"+x.status,r.note);notify(db,r.author_id,"Place suggestion","Your suggestion was "+r.status,"/live/#suggest");db.commit()
         return {"ok":True}
     @app.post(P+"/inquiries",status_code=201)
     def inquiry_create(x:InquiryInput,u:Account=Depends(actor),db:Session=Depends(db_dep)):
@@ -725,7 +811,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         msg=clean(x.message,1500)
         if len(msg)<3: fail(422,"Enter a message")
         item=Inquiry(id=uid(),sender_id=u.id,recipient_id=r.owner_id,record_id=r.id,message=msg,reply="",status="open",created=now())
-        db.add(item);db.commit();return {"id":item.id,"status":item.status}
+        db.add(item);notify(db,r.owner_id,"New inquiry","A traveler sent a message about "+r.published["title"],"/live/#inquiries");db.commit();return {"id":item.id,"status":item.status}
     @app.get(P+"/inquiries")
     def inquiries(u:Account=Depends(actor),db:Session=Depends(db_dep)):
         rows=db.scalars(select(Inquiry).where((Inquiry.sender_id==u.id)|(Inquiry.recipient_id==u.id)).order_by(Inquiry.created.desc()).limit(200))
@@ -735,7 +821,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r=db.scalar(select(Inquiry).where(Inquiry.id==id).with_for_update())
         if not r or r.recipient_id!=u.id: fail(404,"Inquiry not found")
         if r.status=="closed": fail(409,"Inquiry closed")
-        r.reply=clean(x.reply,1500);r.status="closed" if x.close else "answered";db.commit()
+        r.reply=clean(x.reply,1500);r.status="closed" if x.close else "answered";notify(db,r.sender_id,"Inquiry response","Your inquiry was updated.","/live/#inquiries");db.commit()
         return {"ok":True}
     @app.post(P+"/reviews",status_code=201)
     def add_review(x:ReviewInput,u:Account=Depends(actor),db:Session=Depends(db_dep)):
@@ -762,7 +848,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r=db.get(Review,id)
         if not r: fail(404,"Review not found")
         if not x.approved and not x.note.strip(): fail(422,"Reason required")
-        r.status="approved" if x.approved else "rejected";admin_event(db,u,id,"review-"+r.status,x.note);db.commit();return {"ok":True}
+        r.status="approved" if x.approved else "rejected";admin_event(db,u,id,"review-"+r.status,x.note);notify(db,r.author_id,"Traveler review","Your review was "+r.status,"/live/#reviews/"+r.destination_id);db.commit();return {"ok":True}
     def published_destinations(db):
         return [public(r) for r in db.scalars(select(Record).where(Record.kind=="destinations",Record.published.is_not(None)).order_by(Record.id))]
     @app.get("/destinations/",response_class=HTMLResponse,include_in_schema=False)
@@ -796,7 +882,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return seo.guide(origin,"/guides/"+kind+"/","Places near "+city,"Published places within 100 km straight-line distance.",'<section class="g9-panel"><h1>Places near '+city+'</h1><p>Within 100 km straight-line distance; road distance may differ.</p></section>'+seo.cards(nearby))
     @app.get("/sitemap.xml",include_in_schema=False)
     def sitemap(db:Session=Depends(db_dep)):
-        paths=["/","/destinations/","/guides/"]+["/guides/"+x+"/" for x in [*categories,"near-indore","near-bhopal"]]+["/destinations/"+r["id"]+"/" for r in published_destinations(db)]
+        paths=["/","/destinations/","/guides/","/privacy.html","/terms.html"]+["/guides/"+x+"/" for x in [*categories,"near-indore","near-bhopal"]]+["/destinations/"+r["id"]+"/" for r in published_destinations(db)]
         return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join("<url><loc>"+seo.e(origin+p)+"</loc></url>" for p in paths)+"</urlset>",media_type="application/xml")
     @app.get(P+"/admin/audit")
     def audits(u:Account=Depends(admin),db:Session=Depends(db_dep)):
@@ -859,6 +945,43 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
                 "referred_registrations":db.scalar(select(func.count()).select_from(Account).where(Account.referred_by.is_not(None))),
                 "published_records":db.scalar(select(func.count()).select_from(Record).where(Record.published.is_not(None))),
                 "events":[{"key":m.key,"count":m.count} for m in db.scalars(select(Metric).order_by(Metric.key.desc()).limit(200))]}
+    @app.get(P+"/notifications")
+    def notifications(u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        return {"unread":db.scalar(select(func.count()).select_from(Notice).where(Notice.account_id==u.id,Notice.read.is_(False))),"items":[{"id":r.id,"title":r.title,"body":r.body,"path":r.path,"read":r.read,"created":r.created} for r in db.scalars(select(Notice).where(Notice.account_id==u.id).order_by(Notice.created.desc(),Notice.id).limit(100))]}
+    @app.post(P+"/notifications/read")
+    def read_notices(u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        db.execute(update(Notice).where(Notice.account_id==u.id).values(read=True));db.commit();return {"ok":True}
+    @app.post(P+"/auth/delete-account")
+    def delete_account(x:DeleteAccountInput,response:Response,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        if u.role=="admin": fail(403,"Administrator deletion requires server operator")
+        if x.confirmation!="DELETE": fail(422,"Type DELETE to confirm")
+        throttle(db,"delete:"+u.id,5,3600)
+        db.execute(update(Account).where(Account.id==u.id).values(created=Account.created))
+        try: valid=PH.verify(u.password,x.password)
+        except VerificationError: valid=False
+        if not valid: fail(401,"Incorrect password")
+        if db.scalar(select(Order.id).where(((Order.buyer_id==u.id)|(Order.seller_id==u.id)),Order.status.not_in({"cancelled","completed","refunded","expired","paid"})).limit(1)): fail(409,"Resolve open bookings, invoices or refunds before account deletion")
+        if db.scalar(select(Order.id).where(((Order.buyer_id==u.id)|(Order.seller_id==u.id)),Order.kind=="booking",Order.status=="paid").limit(1)): fail(409,"Complete or refund paid bookings before account deletion")
+        for r in db.scalars(select(Record).where(Record.owner_id==u.id).with_for_update()):
+            r.published=None;r.published_media_id=None;r.published_destination_id=None;r.draft={"title":"Deleted account listing"};r.status="archived";r.review_note="Account deleted";r.version+=1;r.updated=now()
+        for model,col in [(LoginSession,LoginSession.account_id),(MailToken,MailToken.account_id),(VerifiedPhone,VerifiedPhone.account_id),(Journey,Journey.account_id),(CreatorFollow,CreatorFollow.account_id),(Review,Review.author_id),(Suggestion,Suggestion.author_id),(Notice,Notice.account_id)]:
+            db.execute(delete(model).where(col==u.id))
+        db.execute(delete(Inquiry).where((Inquiry.sender_id==u.id)|(Inquiry.recipient_id==u.id)))
+        # Keep only shared media still referenced by another published/draft record.
+        used=set()
+        for r in db.scalars(select(Record).where((Record.owner_id!=u.id)|(Record.owner_id.is_(None)))):
+            for d in (r.draft,r.published or {}):
+                if d.get("mediaId"): used.add(d["mediaId"])
+        for m in db.scalars(select(Media).where(Media.owner_id==u.id)):
+            if m.id not in used: db.delete(m)
+        db.execute(update(Account).where(Account.referred_by==u.id).values(referred_by=None))
+        u.name="Deleted account";u.email=u.id+"@deleted.invalid";u.password=PH.hash(secrets.token_urlsafe(48));u.invite_code=secrets.token_hex(12);u.referred_by=None
+        st=account_state(db,u.id);st.suspended=True;st.email_verified=False;st.reason="Account deleted"
+        db.add(DeletedAccount(account_id=u.id,created=now()))
+        db.execute(update(Notice).where(Notice.account_id==u.id).values(read=True))
+        db.commit();response.delete_cookie(COOKIE,path="/");return {"ok":True,"retained":"Pseudonymized transaction and audit records; external provider data and backups follow their retention policies"}
+    from .commerce import install
+    install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,origin,admin_event)
     return app
 
 app = create_app()

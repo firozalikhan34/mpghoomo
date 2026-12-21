@@ -277,3 +277,127 @@ def test_offer_photos_and_availability():
     assert offers([r])[0]["variant"]=="Deluxe"
     for bad in [{**r,"license":""},{**r,"image":"javascript:alert(1)"},{**r,"available_until":"2026-12-01"}]:
         with pytest.raises(HTTPException): offers([bad])
+
+def bookable_hotel(c,owner):
+    d=publish(c,dest(c))
+    reg(owner,"business","hotel-v11@example.test",destination=d["id"])
+    r=owner.get(P+"/records").json()[0]
+    entry={"id":"room-deluxe","name":"Deluxe room","price":"1250.50","unit":"per night","quantity":2,"capacity":2,"description":"Room","bookable":True,"available":True}
+    response=owner.put(P+"/records/"+r["id"],json={"version":r["version"],"data":{**r["data"],"category":"Hotel","offers":[entry]}})
+    assert response.status_code==200,response.text
+    r=response.json();r=decision(owner,r,"submit");r=decision(c,r,"approve");return decision(c,r,"publish")
+def booking_payload(r,method="onsite",quantity=1,request_id=None):
+    from backend.commerce import today
+    from datetime import timedelta
+    start=today()+timedelta(days=2);end=start+timedelta(days=2)
+    return {"record_id":r["id"],"offer_id":"room-deluxe","start":str(start),"end":str(end),"quantity":quantity,"guests":quantity*2,"method":method,"request_id":request_id or secrets.token_hex(16),"expected_amount":250100*quantity}
+def test_booking_calendar_price_idempotency_and_privacy(instance):
+    app,c=instance;login_admin(c)
+    with client(app) as owner,client(app) as traveler,client(app) as stranger:
+        r=bookable_hotel(c,owner)
+        reg(traveler,"traveler","booker@example.test");reg(stranger,"traveler","stranger@example.test")
+        payload=booking_payload(r,quantity=2)
+        assert traveler.post(P+"/bookings",json={**payload,"expected_amount":100}).status_code==409
+        result=traveler.post(P+"/bookings",json=payload);assert result.status_code==201,result.text
+        o=result.json();assert o["amount"]==500200 and o["status"]=="confirmed"
+        assert traveler.post(P+"/bookings",json=payload).json()["id"]==o["id"]
+        assert stranger.post(P+"/bookings",json=booking_payload(r)).status_code==409
+        assert stranger.get(P+"/orders").json()==[]
+        assert stranger.post(P+"/orders/"+o["id"]+"/action",json={"action":"cancel"}).status_code==404
+        q={"start":payload["start"],"end":payload["end"]}
+        assert traveler.get(P+"/availability/"+r["id"]+"/room-deluxe",params=q).json()["days"][0]["remaining"]==0
+        assert owner.get(P+"/notifications").json()["unread"]>=1
+        assert owner.post(P+"/notifications/read").status_code==200
+        assert owner.get(P+"/notifications").json()["unread"]==0
+        assert traveler.post(P+"/auth/delete-account",json={"password":PW,"confirmation":"DELETE"}).status_code==409
+        assert traveler.post(P+"/orders/"+o["id"]+"/action",json={"action":"cancel"}).json()["status"]=="cancelled"
+        assert traveler.get(P+"/availability/"+r["id"]+"/room-deluxe",params=q).json()["days"][0]["remaining"]==2
+        assert traveler.post(P+"/auth/delete-account",json={"password":"wrong","confirmation":"DELETE"}).status_code==401
+        assert traveler.post(P+"/auth/delete-account",json={"password":PW,"confirmation":"DELETE"}).status_code==200
+        assert traveler.get(P+"/auth/me").status_code==401
+        assert traveler.post(P+"/auth/login",json={"email":"booker@example.test","password":PW}).status_code==401
+        assert len(c.get(P+"/admin/orders").json())==1
+def test_gateway_captured_payment_and_verified_refund(instance,monkeypatch):
+    from backend import gateway
+    app,c=instance;login_admin(c)
+    with client(app) as owner,client(app) as traveler:
+        r=bookable_hotel(c,owner);reg(traveler,"traveler","online@example.test")
+        payload=booking_payload(r,"online")
+        monkeypatch.setattr(gateway,"credentials",lambda scope:None)
+        assert traveler.post(P+"/bookings",json=payload).status_code==503
+        monkeypatch.setattr(gateway,"credentials",lambda scope:("rzp_test_example","secret"))
+        status={"value":"created","refund":False,"amount":None}
+        def ensure(scope,row,origin,create=False):
+            assert scope==r["id"]
+            if not create and not row.provider_id:return None
+            return {"id":"plink_test123","reference_id":row.id,"amount":status["amount"] if status["amount"] is not None else row.amount,"currency":"INR","short_url":"https://rzp.io/i/test","status":status["value"],"amount_paid":row.amount if status["value"]=="paid" else 0,"payments":[{"payment_id":"pay_test123","status":"captured","amount":row.amount}] if status["value"]=="paid" else []}
+        monkeypatch.setattr(gateway,"ensure",ensure)
+        monkeypatch.setattr(gateway,"refund_confirmed",lambda scope,row:status["refund"])
+        o=traveler.post(P+"/bookings",json=payload).json()
+        path=P+"/orders/"+o["id"]+"/action"
+        assert o["status"]=="payment_pending"
+        assert traveler.post(path,json={"action":"complete"}).status_code==409
+        status["amount"]=1
+        assert traveler.post(path,json={"action":"pay"}).status_code==409
+        status["amount"]=None
+        assert traveler.post(path,json={"action":"pay"}).json()["payment_url"]=="https://rzp.io/i/test"
+        status["value"]="paid"
+        assert traveler.post(path,json={"action":"refresh"}).json()["status"]=="paid"
+        assert traveler.post(path,json={"action":"cancel"}).json()["status"]=="refund_required"
+        assert traveler.post(path,json={"action":"refresh"}).json()["status"]=="refund_required"
+        status["refund"]=True
+        assert traveler.post(path,json={"action":"refresh"}).json()["status"]=="refunded"
+def test_invoice_moderation_policy_and_ad_config(instance,monkeypatch):
+    from backend import gateway
+    app,c=instance;login_admin(c)
+    with client(app) as buyer:
+        u=reg(buyer,"traveler","advertiser@example.test")
+        ad=draft(c,"ads",{"title":"Paid local ad","advertiser":"Example shop","category":"Homepage banner","source":"https://example.org/"})
+        monkeypatch.setattr(gateway,"credentials",lambda scope:("rzp_test_example","secret"))
+        bill=c.post(P+"/admin/ad-bills",json={"record_id":ad["id"],"buyer_id":u["id"],"amount":45000,"note":"Seven day local advertisement"})
+        assert bill.status_code==201,bill.text
+        o=bill.json()
+        ad=decision(c,ad,"submit");ad=decision(c,ad,"approve")
+        assert c.post(P+"/records/"+ad["id"]+"/decision",json={"version":ad["version"],"action":"publish"}).status_code==409
+        def ensure(scope,row,origin,create=False):
+            assert scope=="platform"
+            return {"id":"plink_invoice123","reference_id":row.id,"amount":row.amount,"currency":"INR","short_url":"https://rzp.io/i/invoice","status":"paid","amount_paid":row.amount,"payments":[{"payment_id":"pay_invoice123","status":"captured","amount":row.amount}]}
+        monkeypatch.setattr(gateway,"ensure",ensure)
+        assert buyer.post(P+"/orders/"+o["id"]+"/action",json={"action":"pay"}).json()["status"]=="paid"
+        ad=decision(c,ad,"publish")
+        assert c.get(P+"/public-ads").json()[0]["id"]==ad["id"]
+        assert buyer.post(P+"/orders/"+o["id"]+"/action",json={"action":"cancel"}).json()["status"]=="refund_required"
+        assert c.get(P+"/public-ads").json()==[]
+        assert c.put(P+"/admin/settings",json={"data":{"operator_name":"Example operator","operator_address":"Indore","contact_email":"support@example.test"}}).status_code==200
+        assert "Example operator" in c.get("/privacy.html").text
+        assert "Cancellation and refunds" in c.get("/terms.html").text
+        monkeypatch.setenv("ADSENSE_PUBLISHER","pub-1234567890123456")
+        monkeypatch.setenv("ADSENSE_SLOT","1234567890")
+        monkeypatch.setenv("ADSENSE_ENABLED","1")
+        monkeypatch.setenv("ADSENSE_CMP_READY","0")
+        assert c.get(P+"/public-ad-config").json()["enabled"] is False
+        assert "pub-1234567890123456" in c.get("/ads.txt").text
+
+def test_inventory_override_and_concurrent_reservations(instance):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    app,c=instance;login_admin(c)
+    with client(app) as owner,client(app) as first,client(app) as second:
+        r=bookable_hotel(c,owner)
+        reg(first,"traveler","first@example.test");reg(second,"traveler","second@example.test")
+        x=booking_payload(r,quantity=2);q={"start":x["start"],"end":x["end"]}
+        path=P+"/inventory/"+r["id"]+"/room-deluxe"
+        assert first.put(path,json={**q,"quantity":1}).status_code==404
+        assert owner.put(path,json={**q,"quantity":1}).status_code==200
+        assert first.post(P+"/bookings",json=x).status_code==409
+        assert owner.put(path,json={**q,"quantity":None}).status_code==200
+        barrier=Barrier(2)
+        def reserve(c,payload):
+            barrier.wait(timeout=10)
+            return c.post(P+"/bookings",json=payload)
+        with ThreadPoolExecutor(2) as pool:
+            a=pool.submit(reserve,first,x);b=pool.submit(reserve,second,booking_payload(r,quantity=2))
+            results=[a.result(timeout=20),b.result(timeout=20)]
+        assert sorted(z.status_code for z in results)==[201,409],[z.text for z in results]
+        assert owner.put(path,json={**q,"quantity":1}).status_code==409
+        assert owner.get(path,params=q).json()["days"][0]["reserved"]==2

@@ -12,6 +12,9 @@ import secrets
 
 def main():
     cmd=sys.argv[1] if len(sys.argv)>1 else ""
+    if cmd=="preflight":
+        from .preflight import report
+        report(app);return
     if cmd=="migrate":
         # Initial schema only. Later releases require versioned migrations.
         Base.metadata.create_all(app.state.engine); print("V10 schema initialized"); return
@@ -50,10 +53,12 @@ def main():
                     db.add(Record(id=row["id"],kind=kind,owner_id=None,status="draft",version=1,draft=data,published=None,updated=now(),review_note="Imported starter catalog; verify source and rights before publication."))
                     count+=1
             db.commit(); print(f"Imported {count} draft records")
+        elif cmd=="reconcile":
+            print(f"Reconciled {app.state.reconcile(db)} payment records")
         elif cmd=="prune":
             db.execute(delete(LoginSession).where(LoginSession.expires<=now()))
             db.execute(delete(RateBucket).where(RateBucket.expires<=now()))
             db.execute(delete(MailToken).where(MailToken.expires<=now()))
             db.commit(); print("Expired sessions and rate buckets removed")
-        else: raise SystemExit("Use migrate, admin, mfa, seed or prune")
+        else: raise SystemExit("Use migrate, admin, mfa, seed, reconcile, prune or preflight")
 if __name__=="__main__": main()

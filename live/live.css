@@ -6,3 +6,7 @@
 
 /* Sponsored placements never obscure discovery content. */
 .g9-ad-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:18px 0;color:#173e34}.g9-ad{padding:15px!important;border:1px solid #d8c49e;background:#fffaf0}.g9-ad img{width:100%;max-height:180px;object-fit:cover;border-radius:5px}.g9-ad h3{font:400 23px Georgia,serif;margin:7px 0}.g9-ad p{font-size:13px;margin:6px 0}.g9-ad a{font-size:12px;color:#a64d31;text-decoration:underline;font-weight:700}.g9-ad small{display:block;font-size:10px;color:#65766a}
+
+.l-calendar{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin:16px 0}.l-cal-day{padding:10px;border:1px solid #b6cbb2;background:#e7efdf;border-radius:6px;display:grid;gap:5px}.l-cal-day.sold{background:#f3e1d7;border-color:#d7ae99}.l-cal-day span{font-size:12px}.l-danger{background:#a23d30!important}.l-book form{margin-top:12px}.l-offer+.l-offer{margin-top:12px}
+
+.mp-language-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:32px;border:1px solid #b9aa88;border-radius:5px;padding:5px 10px;font:600 12px system-ui,sans-serif;background:#fff8e9;color:#173e34;white-space:nowrap;cursor:pointer;flex:none}html[lang=hi] body{font-family:"Nirmala UI","Noto Sans Devanagari",system-ui,sans-serif}html[lang=hi] :is(h1,h2,h3){line-height:1.28}

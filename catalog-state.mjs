@@ -1,3 +1,4 @@
+import {localize} from "./i18n.mjs";
 // Production data projection. No sample catalog fallback on API failure.
 import {places,videos} from "./places.mjs";
 import {directoryGroup} from "./business-types.mjs";
@@ -12,12 +13,12 @@ export function project(snapshot){
  if(!Array.isArray(snapshot?.records)||!snapshot.settings||typeof snapshot.settings!=="object")throw Error("Invalid catalog response");
  const rows=snapshot.records;
  if(rows.some(r=>!r||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(r.id)||!r.data||typeof r.data!=="object"))throw Error("Invalid catalog record");
- const destinations=rows.filter(r=>r.kind==="destinations").map(r=>{const d=r.data,stops=rows.filter(x=>x.kind==="attractions"&&x.data.destinationId===r.id);return {id:r.id,name:text(d.title),hi:text(d.hindi),district:text(d.district),kind:text(d.category),tags:text(d.tags).split(",").map(x=>x.trim()).filter(Boolean),lat:Number(d.latitude),lon:Number(d.longitude),photo:sourcePhoto(d),headline:text(d.headline)||text(d.title),desc:text(d.description),things:stops.map(x=>text(x.data.title)),tip:"Confirm current access, prices and opening times before travel.",top:d.featured===true,hidden:d.hidden===true,source:safe(d.source)};});
+ const destinations=rows.filter(r=>r.kind==="destinations").map(r=>{const d=localize(r.data),stops=rows.filter(x=>x.kind==="attractions"&&x.data.destinationId===r.id);return {id:r.id,name:text(d.title),name_en:text(r.data.title),hi:text(d.hindi),district:text(d.district),kind:text(d.category),tags:text(d.tags).split(",").map(x=>x.trim()).filter(Boolean),lat:Number(d.latitude),lon:Number(d.longitude),photo:sourcePhoto(d),headline:text(d.headline)||text(d.title),desc:text(d.description),things:stops.map(x=>text(localize(x.data).title)),tip:"Confirm current access, prices and opening times before travel.",top:d.featured===true,hidden:d.hidden===true,source:safe(d.source)};});
  if(destinations.some(x=>!x.name||!Number.isFinite(x.lat)||!Number.isFinite(x.lon)))throw Error("Invalid destination coordinates");
  const reels=rows.filter(r=>r.kind==="reels").flatMap(r=>{const d=r.data;let id;try{const u=new URL(d.source);if(["youtube.com","www.youtube.com","m.youtube.com"].includes(u.hostname))id=u.searchParams.get("v")||u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{11})/)?.[1];else if(u.hostname==="youtu.be")id=u.pathname.slice(1).split("/")[0];}catch{}return /^[\w-]{11}$/.test(id||"")?[{id,name:text(d.title),creator:text(d.creator),place:text(d.destinationId),format:text(d.category),source:safe(d.source)}]:[];});
  return {destinations,reels,rows,settings:snapshot.settings};
 }
-export function applyCatalog(snapshot){const p=project(snapshot);places.splice(0,places.length,...p.destinations);videos.splice(0,videos.length,...p.reels);records=p.rows;site=p.settings;liveCatalog=true;}
+export function applyCatalog(snapshot){const p=project(snapshot);places.splice(0,places.length,...p.destinations);videos.splice(0,videos.length,...p.reels);records=p.rows.map(r=>({...r,data:localize(r.data)}));site=p.settings;liveCatalog=true;}
 export async function loadCatalog(){const seq=++loadSequence;const snapshot=await request("/catalog");let u=null,j=[];try{u=await request("/auth/me");j=await request("/journey");}catch(e){u=null;if(e.status!==401&&e.status!==403)throw e;}if(seq!==loadSequence)return;applyCatalog(snapshot);account=u;journeys=new Map(j.map(x=>[x.destination_id,x]));}
 export function cloudEntry(id){return journeys.get(id)||{destination_id:id,saved:false,visited:false};}
 export const cloudSaved=()=>[...journeys.values()].filter(x=>x.saved).map(x=>x.destination_id);

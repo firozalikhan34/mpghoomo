@@ -28,7 +28,7 @@ const km=q.match(/(\d{1,5})\s*(?:km\b|kms\b|kilometers?\b|kilometres?\b|कि�
 const radius=opts.radius!==""&&opts.radius!=null&&Number.isFinite(Number(opts.radius))&&Number(opts.radius)>0?Math.min(5000,Number(opts.radius)):km?Math.min(5000,Math.max(1,Number(km[1]))):null;
 const requestedDays=Math.max(1,Math.floor(Number(opts.days)||Number(day?.[1])||dword)),days=Math.min(3,requestedDays);
 let interestsFound=interests.filter(i=>i.re.test(q)).map(i=>i.id);if(interests.some(i=>i.id===opts.interest))interestsFound=[opts.interest];
-let named=places.filter(p=>matches(q,alias[p.id]||[p.name])).map(p=>p.id);if(auto?.place)named=named.filter(x=>x!==auto.place);if(places.some(p=>p.id===opts.target))named=[opts.target];
+let named=places.filter(p=>matches(q,[...(alias[p.id]||[]),p.name,p.name_en||p.name])).map(p=>p.id);if(auto?.place)named=named.filter(x=>x!==auto.place);if(places.some(p=>p.id===opts.target))named=[opts.target];
 const needOrigin=missingGeo||((near.test(q)||!!radius)&&!origin),group=/\b(family|kids|children|bachche|bacche|parivar|parents|couple|friends|solo)\b|परिवार|बच्च|दोस्त|अकेल/iu.test(q),unsupported=/₹|\b(budget|cheap|sasta|price|ticket|timing|open now|today|tomorrow|weather|rain|crowd|accessible|wheelchair|rupees)\b|बजट|सस्त|किराया|टिकट|आज|कल|खुला|मौसम|भीड़|रुपये/iu.test(q);
 const general=/\b(explore|trip|travel|ghoom|ghum|ghumna|ghoomna|ghumne|ghoomne|places|destination|suggest|recommend|outing|weekend|picnic|stay|hotel|homestay|shops?)\b|घूम|यात्रा|जगह|पिकनिक|होटल|रुक|दुकान/iu.test(q);
 return {text:text(input),origin,radius,days,requestedDays,interests:interestsFound,named,needOrigin,group,unsupported,unknown:!!q&&!origin&&!named.length&&!interestsFound.length&&!general};}

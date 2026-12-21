@@ -1,3 +1,4 @@
+import {installLanguage} from "./i18n.mjs";
 import {loadCatalog} from "./catalog-state.mjs";
 import {LIVE_MODE,liveRoute} from "./live-mode.mjs";
 import {loadWorkspace,saveWorkspace,freshWorkspace,clearWorkspace} from "./creator-store.mjs";
@@ -95,6 +96,7 @@ async function render(){const ticket=++renderEpoch;
   document.title=(route==="dashboard"?"Studio overview":route==="profile"?"Creator profile":route==="portfolio"?"Public portfolio":route==="content"?"Content studio":route==="collaborations"?"Creator connect":route==="login"?"Sign in":"Join the creators")+" · MPGhoomo";
   if(route==="dashboard")renderDashboard();else if(route==="profile")renderProfile();else if(["portfolio","content","collaborations"].includes(route))renderCreatorWorkspace(route);else if(route==="login")renderLogin();else renderRegister();
 }
+installLanguage(app);
 window.addEventListener("hashchange",()=>{if(location.hash!=="#register")step=0;render();window.scrollTo(0,0);});
 render();
 

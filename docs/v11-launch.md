@@ -1,0 +1,32 @@
+# V11 — Booking, payment, notifications, language and launch readiness
+
+Excluded by product decision: granular staff permissions and business document verification. The existing administrator role and Firebase mobile verification remain.
+
+## Reservation and payment model
+Business owners explicitly enable booking on an accommodation or transport offer, with quantity, per-night/day rate and optional date range. Dates are start-inclusive/end-exclusive, in India local time; maximum 30 days. Stock is checked and locked per date. Buyer accepts a server-calculated total, and retries use a unique request ID. Guests can pay on site. Online checkout is optional and disabled by default.
+
+Razorpay hosted Payment Links use **each merchant's own approved account** for bookings and a separate MPGhoomo platform account for ad invoices. There is no platform wallet, pooled merchant money or automatic payout. Set PAYMENTS_ENABLED=1 in a nonproduction test environment, use test keys, and create a private JSON file (root:mpghoomo 0640) with keys indexed by published business record ID:
+```json
+{"business-record-id":{"key_id":"rzp_test_REPLACE","key_secret":"REPLACE"}}
+```
+Set RAZORPAY_MERCHANTS_FILE to the protected path. Platform ad credentials use RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET. Production requires live keys and PAYMENTS_LIVE_APPROVED=1, only after provider approval, merchant consent/agreements, and real sandbox tests. Do not change the merchant credential mapping while unresolved payment records exist. Never send secrets to the browser or commit them.
+
+A booking reserves inventory before online payment. Link generation uses the order reference to recover a previous attempt, without trusting browser callback fields. Server fetch checks link ID, reference, INR amount and captured payment record. No partial payments. Pending/unknown provider state keeps the reservation until reconciliation. Full cancellation of a paid order requests a merchant refund, not an automatic refund; merchant performs it in Razorpay, then reconciliation verifies the full refund. Offline payment is not represented as online captured money. Reconciliation runs every five minutes using deploy/mpghoomo-reconcile.timer and .service; users can refresh status. An unavailable provider may require manual review. No hourly taxi dispatch, payment-provider onboarding automation, dynamic tax/commission calculation or automatic refunds; business prices must include disclosed taxes and owner must reconcile outside bookings into availability.
+
+Ads: admin issues a fixed INR invoice on an unpublished campaign to a registered advertiser. Advertiser pays voluntarily through the workspace; a billed campaign cannot publish until paid, and refunded/cancel-requested paid campaigns stop displaying. Free campaigns are still supported. Invoice ledger is not a tax invoice or accounting/settlement system.
+
+## Localization and community
+334 curated Hindi UI labels, saved language preference, optional Hindi titles/descriptions (and destination headline), English/original fallback for untranslated text. Long editorial prose, dynamic messages and every legacy string are not automatically translated. Date bookings, in-app notifications (not OS push), and account deletion available in live workspace. Account deletion reauthenticates, blocks unresolved orders, removes private app data and unpublishes listings; a pseudonymized account/order/audit record remains. External Firebase/merchant provider records, shared media and backup retention require separate operator handling. No claim of full statutory erasure.
+
+## AdSense and Search Console
+Set ADSENSE_PUBLISHER=pub-<16 digits> and ADSENSE_SLOT=<approved ad unit> in protected environment. /ads.txt is generated. Keep ADSENSE_ENABLED=0 until actual site review and certified consent platform setup, applicable privacy disclosures and provider approval. ADSENSE_CMP_READY is an operator attestation, not a certified CMP implementation. Google script loads only when enabled and visitor opts in on homepage. Integrate and verify actual Google/approved CMP before enabling; do not misrepresent test ads or click incentives.
+Set GOOGLE_SITE_VERIFICATION to the actual Search Console HTML tag token while staging (or use DNS verification). Submit /sitemap.xml manually in Search Console. There is no automatic account enrollment/approval.
+
+## Production checklist (Civo Ubuntu)
+1. Select actual unused domain, configure DNS and TLS. Do not reuse existing project DBs or overwrite other vhosts.
+2. Install dependencies, configure /etc/mpghoomo/backend.env securely (Firebase, SMTP, DB, stable APP_SECRET, optional payment and ads settings). Set actual legal operator name/address/contact in Admin Site settings. Review /privacy.html and /terms.html with operator/legal review; no fabricated identity or blanket legal compliance guarantee. Complete registration notices and real refund policy before launch.
+3. Load trusted environment as dedicated service user; backup using `python deploy/backup_mysql.py` (requires mysqldump, protected backup directory). Test restore to separate disposable database, secure/encrypt backup copies and define retention. Run `python -m backend.manage migrate`, `seed` if needed, and `admin` / `mfa` interactively if required. Migrate is additive; do not run destructive tests on production.
+4. Stage public release with `node scripts/stage-web.mjs /var/www/mpghoomo/releases/v11 https://YOUR_DOMAIN/`. Update HTTPS Nginx vhost from deploy/nginx.example.conf including /ads.txt, privacy and terms routes. Verify nginx -t, switch symlink, restart API and check health. Install the reconciliation service/timer, then enable --now mpghoomo-reconcile.timer.
+5. Run `python -m backend.manage preflight` to check configuration, schema, admin enrollment, content and legal identity. This is not proof of provider delivery. Test Firebase OTP on real authorized domain, SMTP verification and recovery, merchant + platform test payments/refunds, concurrent reservation, account deletion, browser mobile/desktop and security, then enable live services. Register actual AdSense/Search Console sites manually. Retain rollback release and verify restore.
+
+Owners can set date-specific stock overrides (zero blocks dates) without reducing stock below existing reservations. The published quantity remains the maximum. External booking adjustments are the merchant's responsibility.

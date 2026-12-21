@@ -17,5 +17,6 @@ await replace("live-mode.mjs","LIVE_MODE=false","LIVE_MODE=true");
 await mkdir(join(out,"scripts"),{recursive:true});await cp(join(root,"scripts/build-seo.mjs"),join(out,"scripts/build-seo.mjs"));
 // Production SEO pages are served from the published database by FastAPI.
 const hp=join(out,"index.html");await writeFile(hp,(await readFile(hp,"utf8")).replace(/<!-- g9-fallback:start -->[\s\S]*?<!-- g9-fallback:end -->/,'<main class="g9-guide g9-wrap"><h1>Explore Madhya Pradesh</h1><p>Discover the published catalog.</p><a href="/destinations/">Destinations</a> · <a href="/guides/">Travel guides</a></main>'));
+const verification=process.env.GOOGLE_SITE_VERIFICATION||"";if(verification){if(!/^[A-Za-z0-9_-]{15,200}$/.test(verification))throw Error("Invalid Search Console verification token");await writeFile(hp,(await readFile(hp,"utf8")).replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>'));}
 await writeFile(join(out,"robots.txt"),"User-agent: *\nDisallow: /admin/\nDisallow: /live/\nDisallow: /api/\nSitemap: "+site.href+"sitemap.xml\n");
 console.log("Public release staged: "+out);
