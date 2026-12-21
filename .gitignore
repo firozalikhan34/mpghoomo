@@ -1,0 +1,13 @@
+
+# V10 local backend
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!*.env.example
+!backend/.env.example

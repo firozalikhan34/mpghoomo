@@ -1,0 +1,21 @@
+// Copy only public assets to an isolated, fresh directory. No backend, .git or secrets.
+import {mkdir,cp,readdir,readFile,writeFile,stat} from "node:fs/promises";
+import {resolve,join,dirname} from "node:path";
+import {fileURLToPath} from "node:url";
+import {execFileSync} from "node:child_process";
+const root=fileURLToPath(new URL("../",import.meta.url)),out=resolve(process.argv[2]||"."),site=new URL(process.argv[3]||"https://invalid.example/");
+if(!process.argv[2]||!process.argv[3]||site.protocol!=="https:"||site.username||site.password||site.pathname!=="/"||site.search||site.hash)throw Error("Usage: node scripts/stage-web.mjs /absolute/new-release-dir https://your-domain/");
+if(out===resolve(root)||out.startsWith(resolve(root)+"/")||out==="/"||resolve(root).startsWith(out+"/"))throw Error("Use an isolated release directory outside the repo");
+await mkdir(out,{recursive:true});if((await readdir(out)).length)throw Error("Release directory must be empty");
+for(const name of await readdir(root)){if(/^[a-zA-Z0-9_-]+\.(?:mjs|css)$/.test(name)||name==="index.html")await cp(join(root,name),join(out,name));}
+for(const name of ["assets","live"])await cp(join(root,name),join(out,name),{recursive:true});
+await mkdir(join(out,"admin"),{recursive:true});await cp(join(root,"admin/store.mjs"),join(out,"admin/store.mjs"));
+await writeFile(join(out,"admin/index.html"),'<!doctype html><html><head><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=../live/#admin"><title>MPGhoomo Admin</title></head><body><a href="../live/#admin">Open live admin</a></body></html>');
+const old="https://firozalikhan34.github.io/mpghoomo/",replace=async(name,a,b)=>{const p=join(out,name),s=await readFile(p,"utf8");if(!s.includes(a))throw Error("Missing config: "+name);await writeFile(p,s.replaceAll(a,b));};
+await replace("growth-core.mjs",old,site.href);
+await replace("index.html",old,site.href);
+await replace("live-mode.mjs","LIVE_MODE=false","LIVE_MODE=true");
+await mkdir(join(out,"scripts"),{recursive:true});await cp(join(root,"scripts/build-seo.mjs"),join(out,"scripts/build-seo.mjs"));
+execFileSync(process.execPath,[join(out,"scripts/build-seo.mjs")],{stdio:"inherit"});
+await writeFile(join(out,"robots.txt"),"User-agent: *\nDisallow: /admin/\nDisallow: /live/\nDisallow: /api/\nSitemap: "+site.href+"sitemap.xml\n");
+console.log("Public release staged: "+out);

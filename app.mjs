@@ -1,3 +1,4 @@
+import {LIVE_MODE,liveRoute} from "./live-mode.mjs";
 import {loadWorkspace,saveWorkspace,freshWorkspace,clearWorkspace} from "./creator-store.mjs";
 import {renderStudioOverview,renderPortfolio,renderContent,renderCreatorCollabs,initCreatorStudio} from "./creator.mjs";
 import {renderPublic,cleanupPublic,isPublicRoute} from "./discovery.mjs";
@@ -82,6 +83,7 @@ function renderProfile(){
 function toast(message){const old=document.querySelector(".toast");old?.remove();const t=document.createElement("div");t.className="toast";t.setAttribute("role","status");t.textContent=message;document.body.append(t);setTimeout(()=>t.remove(),3500);}
 function renderCreatorWorkspace(route){const w=creatorWorkspace(),body=route==="portfolio"?renderPortfolio(profile,w):route==="content"?renderContent(profile,w):renderCreatorCollabs(profile,w);studioShell(route,body);initCreatorStudio(app.querySelector(".c6-root"),route,profile,w,()=>renderCreatorWorkspace(route));}
 function render(){
+  if(LIVE_MODE){const live=liveRoute(location.hash);if(live){const next=new URL("./live/",location.href);const via=new URLSearchParams(location.search).get("via");if(via)next.searchParams.set("via",via);next.hash=live;location.replace(next.href);return;}}
   cleanupPublic();
   if(isPublicRoute(location.hash)){renderPublic(app,location.hash);return;}
   const route=normalizeRoute(location.hash,signedIn);

@@ -1,0 +1,21 @@
+[Unit]
+Description=MPGhoomo FastAPI
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+User=mpghoomo
+Group=mpghoomo
+WorkingDirectory=/opt/mpghoomo
+EnvironmentFile=/etc/mpghoomo/backend.env
+ExecStart=/opt/mpghoomo/.venv/bin/uvicorn backend.api:app --host 127.0.0.1 --port 8015 --workers 2 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
