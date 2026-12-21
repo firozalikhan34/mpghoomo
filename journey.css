@@ -26,3 +26,28 @@
 
 /* Branded, non-demo empty catalog on new production deployments. */
 .mp-empty-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;background:radial-gradient(circle at 30% 20%,#315847,#163b32 65%);color:#fff3d7;border-radius:24px;padding:36px;min-height:320px;box-sizing:border-box}.mp-empty-stage strong{font-size:clamp(24px,3vw,40px);line-height:1.2;max-width:380px}.mp-empty-stage p{color:#e9ddc0;margin:0}.mp-empty-stage img{object-fit:contain}
+
+/* V11.7: compact story shelf; cards flow naturally instead of oversized overlays. */
+.mp-home .mp-section-search{max-width:100%;margin:16px 0 8px;padding:7px 7px 7px 14px;border:1px solid #d7c6a9;border-radius:8px;background:#fffdf5;box-shadow:none}
+.mp-home .mp-section-search input{font-size:14px}
+.mp-home .mp-section-search button{background:#194738;color:#fffaf0;border-radius:5px;font-size:13px;padding:12px 16px}
+.mp-explore-more{display:flex;justify-content:center;margin-top:16px}
+.mp-explore-more:has(>button[hidden]){display:none}
+.mp-reels .d-reels{grid-auto-columns:calc((100% - 60px)/6);gap:12px;align-items:stretch;padding:3px 0 12px;scroll-snap-type:x mandatory}
+.mp-reels .d-reel,.mp-reels .d-reel:nth-child(2n){display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);aspect-ratio:auto;min-height:0;max-height:none;min-width:0;transform:none;margin:0;border:2px solid #fffaf0;border-radius:9px;background:#173e34;box-shadow:0 4px 12px #1d3e3012}
+.mp-reels .d-reel::before{content:"";grid-area:1/1;aspect-ratio:4/3;width:100%;background:#294e40 url("./assets/narmada.svg") center/cover}
+.mp-reels .d-reel::after{display:none}
+.mp-reels .d-reel img{position:static;grid-area:1/1;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;z-index:0}
+.mp-reels .d-reel .d-play{position:relative;grid-area:1/1;align-self:center;justify-self:center;left:auto;top:auto;transform:none;width:38px;height:38px;z-index:1}
+.mp-reels .d-reel .d-play .d-icon{width:19px;height:19px}
+.mp-reels .d-reel-copy{position:static;grid-area:2/1;padding:10px 11px 12px;background:#173e34;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:5px}
+.mp-reels .d-reel-copy small{font-size:9px;letter-spacing:.05em}
+.mp-reels .d-reel-copy h3{font-size:clamp(16px,1.35vw,20px);line-height:1.2;margin:2px 0}
+.mp-reels .d-reel-copy p{font-size:11px;line-height:1.4;margin:0}
+.mp-reels .d-reel-copy a{font-size:11px;line-height:1.35;gap:5px;margin-top:5px;flex-wrap:wrap}
+.mp-reels .d-reel-copy>a:first-of-type{margin-top:auto;padding-top:5px}
+.mp-reels .d-reel-copy a .d-icon{width:14px;height:14px}
+@media(max-width:1199px){.mp-reels .d-reels{grid-auto-columns:calc((100% - 48px)/5)}}
+@media(max-width:999px){.mp-reels .d-reels{grid-auto-columns:calc((100% - 36px)/4)}}
+@media(max-width:759px){.mp-reels .d-reels{grid-auto-columns:calc((100% - 24px)/3)}}
+@media(max-width:579px){.mp-reels .d-reels{grid-auto-columns:calc((100% - 10px)/2);gap:10px}.mp-reels .d-reel-copy{padding:9px}.mp-home .mp-section-search button{padding:10px}.mp-home .mp-section-search input{font-size:13px}}

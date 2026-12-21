@@ -17,6 +17,10 @@ with app.state.factory() as db:
     db.add(Record(id="browser-place",kind="destinations",owner_id=None,status="approved",version=4,draft=d,published=d,published_media_id=None,published_destination_id=None,updated=now(),review_note=""))
     a={"title":"Test attraction","destinationId":"browser-place","category":"Heritage","description":"Published attraction","source":"https://example.org/"}
     db.add(Record(id="browser-attraction",kind="attractions",owner_id=None,status="approved",version=4,draft=a,published=a,published_media_id=None,published_destination_id="browser-place",updated=now(),review_note=""))
+    # Synthetic story fixtures exercise the compact rail without adding public production content.
+    for i in range(1,7):
+        r={"title":f"Test creator story {i}","creator":"Test creator","destinationId":"browser-place","category":"Vlog","source":f"https://www.youtube.com/watch?v=testReel{i:03d}"}
+        db.add(Record(id=f"browser-reel-{i}",kind="reels",owner_id=None,status="approved",version=4,draft=r,published=r,published_media_id=None,published_destination_id="browser-place",updated=now(),review_note=""))
     db.commit()
 app.mount("/",StaticFiles(directory=str(root),html=True),name="test-web")
 uvicorn.run(app,host="127.0.0.1",port=8765,log_level="warning")

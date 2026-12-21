@@ -18,3 +18,5 @@ footer nav{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}footer na
 @media(max-width:680px){.entry-hero,.entry-grid,.entry-status-card{grid-template-columns:minmax(0,1fr)}.entry-hero-art{min-height:110px;border-radius:8px}.entry-hero-art strong{font-size:48px}.entry-steps{gap:9px}.entry-form .l-btn{width:100%}}
 
 .entry-account{border:1px solid var(--line);background:#f4efdf;padding:16px;border-radius:8px;margin:18px 0;display:grid;gap:6px}.entry-account fieldset{border:0;padding:0;margin:8px 0 0;min-width:0;display:grid;gap:8px}
+
+.l-header .l-home-link{display:inline-flex;align-items:center;color:#173e34;padding:7px 12px;border:1px solid #cdbb9e;border-radius:5px;font-weight:750;white-space:nowrap}.l-header .l-home-link:hover{background:#ede0c6}.l-brand:focus-visible,.l-home-link:focus-visible{outline:3px solid #d8a35e;outline-offset:3px}

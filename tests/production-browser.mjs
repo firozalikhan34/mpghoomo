@@ -19,6 +19,22 @@ try{
  assert.ok(await page.locator("#d-near-results .d-card").count()>0,"Automatic GPS recommendations");
  assert.equal(await page.locator("#mp-map,.mp-map-grid").count(),0,"Coordinate map removed");
  assert.equal(await page.locator(".mp-reading-card").count(),4);
+ assert.equal(await page.locator("#d-search-results .d-card").count(),1,"Default explorer must show published destination cards");
+ assert.equal(await page.locator("#d-explore-query").isVisible(),true);
+ await page.locator("#d-explore-query").fill("not-a-published-place");
+ assert.equal(await page.locator("#d-search-results .d-card").count(),0);
+ assert.match(await page.locator("#d-search-results").innerText(),/No matching places/);
+ assert.equal(await page.locator("#d-query").inputValue(),"not-a-published-place");
+ await page.locator("#explore [data-clear]").first().click();
+ assert.equal(await page.locator("#d-search-results .d-card").count(),1);
+ assert.equal(await page.locator("#d-explore-query").inputValue(),"");
+ assert.equal(await page.locator(".mp-reels .d-reel").count(),6);
+ for(const [width,slots] of [[1365,6],[1100,5],[850,4],[650,3],[390,2]]){
+  await page.setViewportSize({width,height:900});
+  const shelf=await page.locator(".mp-reels .d-reels").evaluate(track=>{const card=track.querySelector(".d-reel"),gap=parseFloat(getComputedStyle(track).columnGap);return {width:track.clientWidth,card:card.getBoundingClientRect().width,gap,height:card.getBoundingClientRect().height};});
+  assert.ok(Math.abs((shelf.width+shelf.gap)/(shelf.card+shelf.gap)-slots)<.08,"Compact reel shelf at "+width+": "+JSON.stringify(shelf));
+  assert.ok(shelf.height<340,"Compact reel card height at "+width);
+ }
  for(const width of [1365,768,390]){
   await page.setViewportSize({width,height:900});
   const checks=await page.evaluate(()=>{
@@ -29,6 +45,16 @@ try{
   assert.ok(checks.width<=checks.view+2,"Page horizontal overflow: "+JSON.stringify(checks));
  }
  await page.setViewportSize({width:1365,height:900});
+ const navigation=await browser.newPage();
+ for(const path of ["/live","/live/#login","/live/#submit-entry"]){
+  await navigation.goto(base+path);await navigation.locator(".l-header .l-brand").waitFor();
+  assert.equal(new URL(await navigation.locator(".l-brand").getAttribute("href"),navigation.url()).pathname,"/");
+  assert.equal(await navigation.locator(".l-home-link").isVisible(),true);
+  await navigation.locator(".l-brand").click();
+  await navigation.locator(".mp-hero").waitFor();
+  assert.equal(new URL(navigation.url()).pathname,"/");
+ }
+ await navigation.close();
  await page.locator("#d-city").selectOption("Bhopal");assert.match(await page.locator(".d-nearbar strong").innerText(),/Bhopal/);
  assert.match(await page.locator(".d-hero-label").innerText(),/Test heritage village/);assert.equal(await page.locator(".mp-tile").filter({hasText:"Kalakund"}).count(),0);
  const requestsBefore={catalogs,auths};
@@ -73,6 +99,11 @@ try{
  assert.match(nearText,/Makdai/);assert.match(nearText,/Charuwa/);assert.match(nearText,/Handia/);
  assert.ok(!nearText.includes("Test heritage village"),"Distant catalog destinations do not leak into nearby");
  assert.equal(await sirali.locator("#d-district").count(),0);
+ assert.equal(await sirali.locator("#d-search-results .d-card").count(),8);
+ await sirali.locator("#d-show-all").click();
+ assert.ok(await sirali.locator("#d-search-results .d-card").count()>8);
+ await sirali.locator("#explore [data-clear]").first().click();
+ assert.equal(await sirali.locator("#d-search-results .d-card").count(),8);
  await sirali.locator("#d-query").fill("Harda");
  assert.match(await sirali.locator("#d-search-results").innerText(),/Makdai/);
  await sirali.locator("#d-city").selectOption("Harda");
