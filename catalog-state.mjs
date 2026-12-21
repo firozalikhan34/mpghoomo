@@ -8,7 +8,7 @@ let records=[],journeys=new Map(),pending=new Set(),loadSequence=0,loading=null;
 export const recordsOf=(kind,id)=>records.filter(r=>r.kind===kind&&(!id||r.data.destinationId===id));
 const text=v=>typeof v==="string"?v:"";
 const safe=v=>typeof v==="string"&&(/^[hH][tT][tT][pP][sS]:\/\/[^\s<>"']+$/.test(v)||/^\/api\/v1\/media\/[a-f0-9]{32}$/.test(v))?v:"";
-export const sourcePhoto=d=>({url:safe(d.image)||"./assets/journey-pattern.svg",source:safe(d.source)||"#credits",credit:d.image?text(d.credit)||"Published image":"MPGhoomo · illustration, no photo yet",license:(text(d.license).match(/^CC BY-SA ([\d.]+)$/)||[])[1]||"",rights:text(d.license),illustration:!safe(d.image)});
+export const sourcePhoto=d=>({url:safe(d.image)||"./assets/journey-pattern.svg",source:safe(d.photo_source)||safe(d.source)||"#credits",licenseUrl:safe(d.photo_license_url),caption:text(d.photo_title),note:text(d.photo_note),credit:d.image?text(d.credit)||"Published image":"MPGhoomo · illustration, no photo yet",license:(text(d.license).match(/^CC BY-SA ([\d.]+)$/)||[])[1]||"",rights:text(d.license),illustration:!safe(d.image)});
 export function project(snapshot){
  if(!Array.isArray(snapshot?.records)||!snapshot.settings||typeof snapshot.settings!=="object")throw Error("Invalid catalog response");
  const rows=snapshot.records;

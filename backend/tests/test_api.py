@@ -503,3 +503,72 @@ def test_district_catalog_release(instance):
     assert "Makdai" in c.get("/destinations/makdai/").text
     assert "Location reference" in c.get("/destinations/makdai/").text
     assert "/destinations/makdai/" in c.get("/sitemap.xml").text
+
+
+def test_district_photo_license_and_identity():
+    from backend.district_photos import license_info,match_candidate,manifest,SkipPhoto,optimize,file_info,allowed_media
+    m=manifest()
+    assert len(m["places"])==54
+    assert allowed_media("https://thumb.wikimedia.org/example.jpg")
+    assert allowed_media("https://upload.wikimedia.org/example.jpg")
+    assert not allowed_media("https://upload.wikimedia.org.example.com/example.jpg")
+    assert sum(bool(p["files"]) for p in m["places"])==42
+    md={"LicenseShortName":{"value":"CC BY-SA 4.0"},"LicenseUrl":{"value":"https://creativecommons.org/licenses/by-sa/4.0"},"Artist":{"value":"<a href='https://commons.wikimedia.org/wiki/User:Photographer'>Photographer</a>"},"ImageDescription":{"value":"The Gupteshwar Shiva temple at Charuwa, Harda."}}
+    assert license_info(md)==("Photographer","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0/")
+    assert match_candidate("File:Charuwa temple.jpg",md,["gupteshwar","charuwa|charua"])
+    assert not match_candidate("File:Charuwa map.png",md,["gupteshwar","charuwa"])
+    assert not match_candidate("File:Gupteshwar temple Jabalpur.jpg",{"ImageDescription":{"value":"Jabalpur"}},["gupteshwar","charuwa"])
+    for bad in ["CC BY-NC 4.0","CC BY-ND 4.0","Unknown"]:
+        with pytest.raises(SkipPhoto):
+            license_info({**md,"LicenseShortName":{"value":bad}})
+    with pytest.raises(SkipPhoto):
+        license_info({**md,"LicenseUrl":{"value":"https://example.com/license"}})
+    with pytest.raises(SkipPhoto):
+        license_info({**md,"Artist":{"value":""}})
+    with pytest.raises(SkipPhoto):
+        license_info({**md,"Restrictions":{"value":"personality rights"}})
+    b=io.BytesIO();Image.new("RGB",(1600,1000),"#123456").save(b,"PNG")
+    result=optimize(b.getvalue())
+    with Image.open(io.BytesIO(result)) as im:
+        assert im.format=="JPEG" and max(im.size)==1440
+
+def test_district_photo_import_preserves_catalog(instance):
+    from backend.district_catalog import catalog
+    from backend.district_photos import manifest,publish,eligible,optimize
+    from backend.api import Record,Media,Audit,validate_data
+    from sqlalchemy import select,func
+    app,c=instance
+    item=next(p for p in manifest()["places"] if p["id"]=="makdai")
+    row=next(p for p in catalog()["records"]["destinations"] if p["id"]=="makdai")
+    b=io.BytesIO();Image.new("RGB",(640,480),"#225544").save(b,"JPEG")
+    image=optimize(b.getvalue())
+    photo={"file":"File:Makdai fort.jpg","caption":"Makdai Fort","credit":"Test author","license":"CC BY-SA 4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","source":"https://commons.wikimedia.org/wiki/File:Makdai_fort.jpg","content":image,"candidate":False}
+    with app.state.factory() as db:
+        actor=db.scalar(select(Account).where(Account.role=="admin"))
+        original=validate_data("destinations",{k:v for k,v in row.items() if k!="id"},db,actor,True)
+        db.add(Record(id="makdai",kind="destinations",owner_id=None,status="approved",version=4,draft=original,published=original,updated=now(),review_note="Existing editorial review"))
+        db.commit()
+        r=db.get(Record,"makdai")
+        assert eligible(r,item)
+        r.draft={**original,"description":"Admin has an unpublished edit"}
+        db.commit()
+        assert publish(db,actor,{"makdai":(item,[photo])},show=lambda _:None)=={}
+        assert db.scalar(select(func.count()).select_from(Media))==0
+        r.draft=original;db.commit()
+        assert publish(db,actor,{"makdai":(item,[photo])},show=lambda _:None)=={"covers":1,"gallery":1}
+        r=db.get(Record,"makdai")
+        assert r.published["source"]==original["source"]
+        assert r.published["description"]==original["description"]
+        assert r.published["photo_source"]==photo["source"]
+        assert r.published["photo_license_url"]==photo["license_url"]
+        assert r.published_media_id==r.published["mediaId"] and r.version==5
+        mid=r.published_media_id
+        assert db.get(Media,mid).content==image
+        assert db.scalar(select(func.count()).select_from(Record).where(Record.kind=="gallery"))==1
+        assert publish(db,actor,{"makdai":(item,[photo])},show=lambda _:None)=={}
+        assert db.scalar(select(func.count()).select_from(Media))==1
+    result=c.get(P+"/public/destinations/makdai").json()["data"]
+    assert result["image"]==P+"/media/"+mid
+    assert c.get(result["image"]).headers["content-type"]=="image/jpeg"
+    html=c.get("/destinations/makdai/").text
+    assert photo["source"] in html and photo["license_url"] in html

@@ -13,7 +13,7 @@ const icons={pin:'<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><cir
 const ic=(name)=>'<svg class="v4-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[name]||icons.pin)+'</svg>';
 const ext=(url,label,cls="")=>'<a class="'+cls+'" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+' '+ic("external")+'</a>';
 const businessUrl=p=>"#business?place="+encodeURIComponent(p.id);
-const photoCredit=p=>'<a class="v4-credit" href="'+esc(p.photo.source)+'" target="_blank" rel="noopener noreferrer">'+esc(p.photo.credit)+(p.photo.license?' · CC BY-SA '+esc(p.photo.license):'')+'</a>';
+const photoCredit=p=>'<a class="v4-credit" href="'+esc(p.photo.source)+'" target="_blank" rel="noopener noreferrer">'+esc(p.photo.credit)+(p.photo.rights?' · '+esc(p.photo.rights):p.photo.license?' · CC BY-SA '+esc(p.photo.license):'')+(p.photo.note?' · resized':'')+'</a>';
 const photo=(p,cls="",eager=false)=>'<div class="d-photo v4-photo '+cls+'"><img src="'+esc(p.photo.url)+'" alt="'+esc(p.name)+'" '+(eager?'fetchpriority="high"':'loading="lazy"')+' decoding="async"><span class="d-fallback">'+esc(p.hi)+'</span></div>';
 function readState(storage){try{const raw=JSON.parse(storage.getItem(PKEY)||"{}");return raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{}}catch{return {}}}
 export function getPassport(id,storage=globalThis.localStorage){const p=getExperience(id),v=normalizePassport(readState(storage),id,p?.stops.length||0);if(liveCatalog&&account)v.visited=cloudEntry(id).visited;return v;}

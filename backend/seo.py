@@ -22,7 +22,7 @@ def cards(rows):
 def image(d):
     url=d.get("image","")
     if not (url.startswith("https://") or url.startswith("/api/v1/media/")): return ""
-    return '<figure class="g9-image"><img src="'+e(url)+'" alt="'+e(d.get("title"))+'" loading="lazy"><figcaption>'+e(d.get("credit"))+' · '+e(d.get("license"))+'</figcaption></figure>'
+    return '<figure class="g9-image"><img src="'+e(url)+'" alt="'+e(d.get("title"))+'" loading="lazy"><figcaption>'+(safe_link(d.get("photo_source"),d.get("credit")) or e(d.get("credit")))+' · '+(safe_link(d.get("photo_license_url"),d.get("license")) or e(d.get("license")))+(' · '+e(d.get("photo_note")) if d.get("photo_note") else "")+'</figcaption></figure>'
 def directory(origin,rows,category=None):
     title=category or "Madhya Pradesh destinations"
     path="/destinations/" if category is None else "/guides/"+{"Nature":"nature","Heritage":"heritage","Spiritual":"spiritual","Hidden gems":"hidden-gems"}[category]+"/"

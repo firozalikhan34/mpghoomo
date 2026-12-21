@@ -59,6 +59,9 @@ def main():
         elif cmd=="publish-district-catalog":
             from .district_catalog import run
             run(db)
+        elif cmd=="publish-district-photos":
+            from .district_photos import run
+            run(db,sys.argv[2:])
         elif cmd=="reconcile":
             print(f"Reconciled {app.state.reconcile(db)} payment records")
         elif cmd=="prune":
@@ -67,5 +70,5 @@ def main():
             db.execute(delete(MailToken).where(MailToken.expires<=now()))
             db.execute(delete(SupportTicket).where(SupportTicket.status=="closed",SupportTicket.closed<now()-90*86400))
             db.commit(); print("Expired sessions and rate buckets removed")
-        else: raise SystemExit("Use migrate, admin, mfa, seed, publish-starter, publish-district-catalog, reconcile, prune or preflight")
+        else: raise SystemExit("Use migrate, admin, mfa, seed, publish-starter, publish-district-catalog, publish-district-photos, reconcile, prune or preflight")
 if __name__=="__main__": main()

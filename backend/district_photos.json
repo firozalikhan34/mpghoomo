@@ -1,0 +1,698 @@
+{
+  "version": "2026-12-21-photos-v1",
+  "places": [
+    {
+      "id": "makdai",
+      "district": "Harda",
+      "title": "Makdai Fort & Sayani River",
+      "files": [
+        {
+          "file": "File:Makdai fort.jpg",
+          "caption": "Makdai Fort"
+        }
+      ]
+    },
+    {
+      "id": "charuwa",
+      "district": "Harda",
+      "title": "Charuwa & Gupteshwar Mahadev",
+      "files": [],
+      "search": {
+        "query": "\"Gupteshwar\" (\"Charuwa\" OR \"Charua\")",
+        "terms": [
+          "gupteshwar",
+          "charuwa|charua"
+        ],
+        "caption": "Gupteshwar Temple, Charuwa"
+      }
+    },
+    {
+      "id": "handia",
+      "district": "Harda",
+      "title": "Handia – Riddhnath Temple & Narmada",
+      "files": [
+        {
+          "file": "File:Ridhanath Riddheshwar mandir, Handia Madhya Pradesh 003.jpg",
+          "caption": "Riddhanath Temple, Handia"
+        },
+        {
+          "file": "File:Ridhanath Riddheshwar mandir, Handia Madhya Pradesh 059.jpg",
+          "caption": "Narmada view from Handia"
+        }
+      ]
+    },
+    {
+      "id": "sirali-local",
+      "district": "Harda",
+      "title": "Sirali Temple Trail",
+      "files": [],
+      "search": {
+        "query": "\"Sirali\" \"Harda\" (temple OR mandir)",
+        "terms": [
+          "sirali",
+          "harda",
+          "temple|mandir"
+        ],
+        "caption": "Sirali temple"
+      }
+    },
+    {
+      "id": "harda-town",
+      "district": "Harda",
+      "title": "Harda Heritage & Temple Trail",
+      "files": [],
+      "search": {
+        "query": "\"Harda\" (\"Laxmi Narayan\" OR \"Siddhi Vinayak\")",
+        "terms": [
+          "harda",
+          "laxmi narayan|lakshmi narayan|siddhi vinayak"
+        ],
+        "caption": "Temple in Harda town"
+      }
+    },
+    {
+      "id": "nemawar",
+      "district": "Dewas",
+      "title": "Nemawar Siddhanath Temple",
+      "files": [
+        {
+          "file": "File:0102521 Siddhanath temple, Siddheshwar Mahadev temple, Nemawar, Madhya Pradesh 036.jpg",
+          "caption": "Siddhanath Temple, Nemawar"
+        },
+        {
+          "file": "File:0102521 Siddhanath temple, Siddheshwar Mahadev temple, Nemawar, Madhya Pradesh 063.jpg",
+          "caption": "Siddhanath temple shikhara"
+        }
+      ]
+    },
+    {
+      "id": "hanuwantiya",
+      "district": "Khandwa",
+      "title": "Hanuwantiya – Indira Sagar",
+      "files": [
+        {
+          "file": "File:Tourist Complex, Hanuwantiya, Madhya Pradesh Tourism (5).jpg",
+          "caption": "Hanuwantiya tourist complex"
+        },
+        {
+          "file": "File:JalMahotsav in 2016-17 - Houseboats Inside Hanuwantiya Tourist Complex.jpg",
+          "caption": "Houseboats at Hanuwantiya, 2016"
+        }
+      ]
+    },
+    {
+      "id": "omkareshwar",
+      "district": "Khandwa",
+      "title": "Omkareshwar & Mamleshwar",
+      "files": [
+        {
+          "file": "File:Omkarehwar.jpg",
+          "caption": "Omkareshwar temple"
+        },
+        {
+          "file": "File:Omkareshwar - Narmada.jpg",
+          "caption": "Narmada viewed from Omkareshwar"
+        },
+        {
+          "file": "File:Mamleshwar Jyotirlinga.JPG",
+          "caption": "Mamleshwar Temple"
+        }
+      ]
+    },
+    {
+      "id": "tawa",
+      "district": "Narmadapuram",
+      "title": "Tawa Reservoir",
+      "files": [
+        {
+          "file": "File:TawaDam.jpg",
+          "caption": "Tawa Dam"
+        }
+      ]
+    },
+    {
+      "id": "sethani-ghat",
+      "district": "Narmadapuram",
+      "title": "Sethani Ghat",
+      "files": [
+        {
+          "file": "File:Sethanighatdrone.jpg",
+          "caption": "Sethani Ghat from above"
+        },
+        {
+          "file": "File:Narmadapuram2002.jpg",
+          "caption": "Sethani Ghat riverfront"
+        }
+      ]
+    },
+    {
+      "id": "agar",
+      "district": "Agar Malwa",
+      "title": "Agar Baijnath Mahadev & Motisagar",
+      "files": [],
+      "search": {
+        "query": "\"Baijnath\" \"Agar\" (temple OR mandir)",
+        "terms": [
+          "baijnath",
+          "agar"
+        ],
+        "caption": "Baijnath temple, Agar"
+      }
+    },
+    {
+      "id": "laxmani",
+      "district": "Alirajpur",
+      "title": "Lakshmani Jain Teerth",
+      "files": [],
+      "search": {
+        "query": "(\"Lakshmani\" OR \"Laxmani\") \"Alirajpur\" Jain",
+        "terms": [
+          "lakshmani|laxmani",
+          "alirajpur|alirajpur district",
+          "jain"
+        ],
+        "caption": "Lakshmani Jain temple"
+      }
+    },
+    {
+      "id": "amarkantak",
+      "district": "Anuppur",
+      "title": "Amarkantak",
+      "files": [
+        {
+          "file": "File:Amarkantak narmada temple.jpg",
+          "caption": "Narmada origin temple at Amarkantak"
+        }
+      ]
+    },
+    {
+      "id": "chanderi",
+      "district": "Ashoknagar",
+      "title": "Chanderi",
+      "files": [
+        {
+          "file": "File:Badal Mahal Gateway-Chanderi-Madhya Pradesh.jpg",
+          "caption": "Badal Mahal Gateway, Chanderi"
+        }
+      ]
+    },
+    {
+      "id": "lanji",
+      "district": "Balaghat",
+      "title": "Lanji Fort",
+      "files": [
+        {
+          "file": "File:Lanji Fort. Balaghat, Madhya Pradesh 01.jpg",
+          "caption": "Lanji Fort"
+        },
+        {
+          "file": "File:Old fort, Hindu temple and museum, Lanji, Madhya Pradesh 54.jpg",
+          "caption": "Historic artwork at Lanji Fort"
+        }
+      ]
+    },
+    {
+      "id": "bawangaja",
+      "district": "Barwani",
+      "title": "Bawangaja Jain Pilgrimage",
+      "files": [
+        {
+          "file": "File:Bawangajastatue.jpg",
+          "caption": "Adinath figure, Bawangaja"
+        }
+      ]
+    },
+    {
+      "id": "muktagiri",
+      "district": "Betul",
+      "title": "Muktagiri Jain Temples",
+      "files": [
+        {
+          "file": "File:Muktagiri Temple.jpg",
+          "caption": "Muktagiri Jain temple complex"
+        }
+      ]
+    },
+    {
+      "id": "ater-fort",
+      "district": "Bhind",
+      "title": "Ater Fort",
+      "files": [
+        {
+          "file": "File:Ater-fort-bhind.webp",
+          "caption": "Ater Fort, Bhind"
+        }
+      ]
+    },
+    {
+      "id": "van-vihar",
+      "district": "Bhopal",
+      "title": "Van Vihar National Park",
+      "files": [
+        {
+          "file": "File:Van Vihar, Bhopal.jpg",
+          "caption": "Lake view from Van Vihar"
+        },
+        {
+          "file": "File:Van Vihar.jpg",
+          "caption": "Van Vihar morning landscape"
+        }
+      ]
+    },
+    {
+      "id": "asirgarh",
+      "district": "Burhanpur",
+      "title": "Asirgarh Fort",
+      "files": [
+        {
+          "file": "File:Asirgarh fort -Asirgarh-Burhanpur (Madhya Pradesh, India).JPG",
+          "caption": "Asirgarh Fort"
+        }
+      ]
+    },
+    {
+      "id": "tamia",
+      "district": "Chhindwara",
+      "title": "Tamia & Patalkot Landscape",
+      "files": [
+        {
+          "file": "File:Patalkot Green Valley View, Chhindwara District, Madhya Pradesh, India.jpg",
+          "caption": "Patalkot valley, Chhindwara"
+        }
+      ]
+    },
+    {
+      "id": "kundalpur",
+      "district": "Damoh",
+      "title": "Kundalpur Jain Teerth",
+      "files": [
+        {
+          "file": "File:Bade Baba mandir, Kundalpur Digambar Jain Temple, Madhya Pradesh 062.jpg",
+          "caption": "Bade Baba temple, Kundalpur"
+        },
+        {
+          "file": "File:Bade Baba mandir, Kundalpur Digambar Jain Temple, Madhya Pradesh 027.jpg",
+          "caption": "Kundalpur temple architecture"
+        }
+      ]
+    },
+    {
+      "id": "datia",
+      "district": "Datia",
+      "title": "Datia Palace & Pilgrimage",
+      "files": [
+        {
+          "file": "File:Veer Singh Palace Datia.jpg",
+          "caption": "Datia palace viewed from Lala ka Taal"
+        },
+        {
+          "file": "File:Datia Palace - Circle of Celebration.jpg",
+          "caption": "Datia Palace architecture"
+        }
+      ]
+    },
+    {
+      "id": "ghughua",
+      "district": "Dindori",
+      "title": "Ghughua Fossil Park",
+      "files": [
+        {
+          "file": "File:Ghughuwa fossil park.jpg",
+          "caption": "Ghughua Fossil Park"
+        }
+      ]
+    },
+    {
+      "id": "bajranggarh",
+      "district": "Guna",
+      "title": "Bajrangarh Fort",
+      "files": [
+        {
+          "file": "File:Bajrangarh Fort photo.jpg",
+          "caption": "Bajrangarh Fort"
+        }
+      ]
+    },
+    {
+      "id": "gwalior-fort",
+      "district": "Gwalior",
+      "title": "Gwalior Fort",
+      "files": [
+        {
+          "file": "File:Front view Gwalior fort.jpg",
+          "caption": "Gwalior Fort"
+        }
+      ]
+    },
+    {
+      "id": "jhabua-town",
+      "district": "Jhabua",
+      "title": "Jhabua Heritage & Deojhiri Trail",
+      "files": [],
+      "search": {
+        "query": "\"Jhabua\" (\"Rajwada\" OR \"Deojhiri\")",
+        "terms": [
+          "jhabua",
+          "rajwada|deojhiri"
+        ],
+        "caption": "Jhabua heritage site"
+      }
+    },
+    {
+      "id": "vijayraghavgarh",
+      "district": "Katni",
+      "title": "Vijayraghavgarh Fort",
+      "files": [
+        {
+          "file": "File:Vijayraghavgarh Fort.jpg",
+          "caption": "Vijayraghavgarh Fort"
+        },
+        {
+          "file": "File:Vijayraghav Fort 2 S-MP-130.jpg",
+          "caption": "Vijayraghavgarh fort samadhi area"
+        }
+      ]
+    },
+    {
+      "id": "maihar",
+      "district": "Maihar",
+      "title": "Maihar Sharda Dham",
+      "files": [
+        {
+          "file": "File:Maa Sharda Temple, Maihar.jpg",
+          "caption": "Maa Sharda Temple, Maihar"
+        }
+      ]
+    },
+    {
+      "id": "ramnagar-mandla",
+      "district": "Mandla",
+      "title": "Ramnagar Gond Fort & Moti Mahal",
+      "files": [
+        {
+          "file": "File:Begam Mahal Mandla.jpg",
+          "caption": "Begam Mahal, Mandla"
+        }
+      ]
+    },
+    {
+      "id": "mandsaur",
+      "district": "Mandsaur",
+      "title": "Mandsaur Pashupatinath Temple",
+      "files": [
+        {
+          "file": "File:0111321 Pasupatinath temple, Mandsaur Madhya Pradesh 138.jpg",
+          "caption": "Shivna river and Pashupatinath Temple"
+        }
+      ]
+    },
+    {
+      "id": "deotalab",
+      "district": "Mauganj",
+      "title": "Deotalab Shiva Temple",
+      "files": [
+        {
+          "file": "File:Deotalab Shiv Mandir.png",
+          "caption": "Deotalab Shiva temple"
+        }
+      ]
+    },
+    {
+      "id": "bateshwar",
+      "district": "Morena",
+      "title": "Bateshwar Temple Complex",
+      "files": [
+        {
+          "file": "File:Bateshwar Temples (16128123028).jpg",
+          "caption": "Bateshwar temple group, Morena"
+        },
+        {
+          "file": "File:Bateshwar Temples (16313836371).jpg",
+          "caption": "Bateshwar temples"
+        }
+      ]
+    },
+    {
+      "id": "barman",
+      "district": "Narsinghpur",
+      "title": "Barman Ghat",
+      "files": [
+        {
+          "file": "File:(Barman ghat kareli) kareli , barman ghat Kareli, kareli madhyapradesh, kareli.jpg",
+          "caption": "Barman Ghat, Narsinghpur"
+        }
+      ]
+    },
+    {
+      "id": "bhadwa-mata",
+      "district": "Neemuch",
+      "title": "Bhadwa Mata Temple",
+      "files": [],
+      "search": {
+        "query": "\"Bhadwa Mata\" Neemuch",
+        "terms": [
+          "bhadwa mata|bhadwamata",
+          "neemuch"
+        ],
+        "caption": "Bhadwa Mata temple"
+      }
+    },
+    {
+      "id": "pandhurna",
+      "district": "Pandhurna",
+      "title": "Pandhurna & Jamsawali Temple Trail",
+      "files": [],
+      "search": {
+        "query": "(\"Jamsawali\" OR \"Jam Sawali\") Hanuman",
+        "terms": [
+          "jamsawali|jam sawali",
+          "hanuman"
+        ],
+        "caption": "Jamsawali Hanuman temple, Pandhurna district"
+      }
+    },
+    {
+      "id": "panna-madla",
+      "district": "Panna",
+      "title": "Panna – Madla & Ken Landscape",
+      "files": [
+        {
+          "file": "File:Pandav Falls.jpg",
+          "caption": "Pandav Falls, Panna"
+        }
+      ]
+    },
+    {
+      "id": "narsinghgarh",
+      "district": "Rajgarh",
+      "title": "Narsinghgarh Heritage Town",
+      "files": [
+        {
+          "file": "File:NARSINGARH FORT.jpg",
+          "caption": "Narsinghgarh Fort, Rajgarh"
+        }
+      ]
+    },
+    {
+      "id": "sailana",
+      "district": "Ratlam",
+      "title": "Sailana Cactus Garden",
+      "files": [],
+      "search": {
+        "query": "\"Sailana\" cactus garden",
+        "terms": [
+          "sailana",
+          "cactus"
+        ],
+        "caption": "Sailana Cactus Garden"
+      }
+    },
+    {
+      "id": "purwa-falls",
+      "district": "Rewa",
+      "title": "Purwa Waterfall",
+      "files": [
+        {
+          "file": "File:Purwa Falls 2013.jpg",
+          "caption": "Purwa Waterfall, Rewa"
+        }
+      ]
+    },
+    {
+      "id": "rahatgarh",
+      "district": "Sagar",
+      "title": "Rahatgarh Fort & Waterfall",
+      "files": [],
+      "search": {
+        "query": "\"Rahatgarh\" fort",
+        "terms": [
+          "rahatgarh",
+          "fort"
+        ],
+        "caption": "Rahatgarh Fort"
+      }
+    },
+    {
+      "id": "chitrakoot",
+      "district": "Satna",
+      "title": "Chitrakoot – MP Pilgrimage",
+      "files": [
+        {
+          "file": "File:TulsiPeeth028.JPG",
+          "caption": "Manas Mandir, Tulsi Peeth, Chitrakoot"
+        }
+      ]
+    },
+    {
+      "id": "salkanpur",
+      "district": "Sehore",
+      "title": "Salkanpur Bijasan Mata",
+      "files": [
+        {
+          "file": "File:Vindhyavasini Vijayasana Mata Temple, Salkanpur.jpg",
+          "caption": "Vijayasana Mata Temple, Salkanpur"
+        }
+      ]
+    },
+    {
+      "id": "pench-turia",
+      "district": "Seoni",
+      "title": "Pench – Turia Village",
+      "files": [
+        {
+          "file": "File:Tiger of Turia Core Zone - Pench National Park.jpg",
+          "caption": "Tiger in Turia zone, Pench National Park"
+        },
+        {
+          "file": "File:Peacock of Turia Core Zone - Pench National Park.jpg",
+          "caption": "Peacock in Turia zone, Pench"
+        }
+      ]
+    },
+    {
+      "id": "virateshwar",
+      "district": "Shahdol",
+      "title": "Virateshwar Temple",
+      "files": [
+        {
+          "file": "File:Virateshwar temple, Shahdol, Madhya Pradesh, India (2010).jpg",
+          "caption": "Virateshwar temple, Shahdol"
+        },
+        {
+          "file": "File:0101022 Virateshwar temple, Sohagpur, Madhya Pradesh 304.jpg",
+          "caption": "Carved lintel at Virateshwar temple"
+        }
+      ]
+    },
+    {
+      "id": "shujalpur",
+      "district": "Shajapur",
+      "title": "Shujalpur Scindia Heritage",
+      "files": [],
+      "search": {
+        "query": "\"Shujalpur\" (\"Ranoji\" OR \"Scindia\")",
+        "terms": [
+          "shujalpur",
+          "ranoji|scindia|sindhia"
+        ],
+        "caption": "Scindia memorial, Shujalpur"
+      }
+    },
+    {
+      "id": "kuno",
+      "district": "Sheopur",
+      "title": "Kuno National Park",
+      "files": [
+        {
+          "file": "File:Kuno river.jpg",
+          "caption": "Kuno river, Kuno National Park"
+        }
+      ]
+    },
+    {
+      "id": "madhav-park",
+      "district": "Shivpuri",
+      "title": "Madhav National Park",
+      "files": [
+        {
+          "file": "File:George Castle (Front), Madhav National Park, Shivpuri.jpg",
+          "caption": "George Castle, Madhav National Park"
+        }
+      ]
+    },
+    {
+      "id": "sanjay-dubri",
+      "district": "Sidhi",
+      "title": "Sanjay–Dubri Forest Landscape",
+      "files": [],
+      "search": {
+        "query": "\"Sanjay\" \"Dubri\" forest",
+        "terms": [
+          "sanjay",
+          "dubri",
+          "forest|reserve|park"
+        ],
+        "caption": "Sanjay–Dubri forest landscape"
+      }
+    },
+    {
+      "id": "mada-caves",
+      "district": "Singrauli",
+      "title": "Mada Rock-cut Caves",
+      "files": [
+        {
+          "file": "File:Mada Caves, Singrauli.jpg",
+          "caption": "Mada rock-cut caves"
+        }
+      ]
+    },
+    {
+      "id": "kundeshwar",
+      "district": "Tikamgarh",
+      "title": "Kundeshwar Mahadev",
+      "files": [
+        {
+          "file": "File:Kundeshwar temple.jpg",
+          "caption": "Kundeshwar Shiva temple, Tikamgarh"
+        }
+      ]
+    },
+    {
+      "id": "bandhavgarh",
+      "district": "Umaria",
+      "title": "Bandhavgarh National Park",
+      "files": [
+        {
+          "file": "File:Hilly terrain of Bandhavgarh National Park Madhya Pradesh India.jpg",
+          "caption": "Bandhavgarh forest landscape"
+        }
+      ]
+    },
+    {
+      "id": "udayagiri",
+      "district": "Vidisha",
+      "title": "Udayagiri Caves",
+      "files": [
+        {
+          "file": "File:Varaha at Udayagiri.jpg",
+          "caption": "Varaha relief, Udayagiri Caves"
+        }
+      ]
+    },
+    {
+      "id": "rajwada-indore",
+      "district": "Indore",
+      "title": "Rajwada & Old Indore",
+      "files": [
+        {
+          "file": "File:Rajwada indore.jpg",
+          "caption": "Rajwada Palace, Indore"
+        },
+        {
+          "file": "File:Rajwada in Indore.jpg",
+          "caption": "Interior of Rajwada"
+        }
+      ]
+    }
+  ]
+}

@@ -9,3 +9,5 @@ Pillow>=11,<13
 firebase-admin>=6.8,<8
 
 pyotp>=2.9,<3
+
+requests>=2.32,<3
