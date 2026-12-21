@@ -401,3 +401,45 @@ def test_inventory_override_and_concurrent_reservations(instance):
         assert sorted(z.status_code for z in results)==[201,409],[z.text for z in results]
         assert owner.put(path,json={**q,"quantity":1}).status_code==409
         assert owner.get(path,params=q).json()["days"][0]["reserved"]==2
+
+def test_trust_pages_support_and_consent(instance,monkeypatch):
+    from backend import legal
+    from backend.api import PolicyAcceptance
+    app,c=instance
+    assert len(legal.PAGES)==14
+    for path in legal.paths():
+        r=c.get(path)
+        assert r.status_code==200 and "About, support and policies" in r.text,path
+        assert path in c.get("/sitemap.xml").text
+    html=c.get("/privacy.html").text
+    assert "web beacons" in html and "myadcenter.google.com" in html and "partner-sites" in html
+    assert "support-form" in c.get("/contact.html").text
+    assert "data-disable-ads" in c.get("/cookies.html").text
+    with client(app) as guest:
+        assert guest.get(P+"/admin/support").status_code==401
+        payload={"email":"visitor@example.test","topic":"Destination correction","message":"Please review the destination page.","consent":False}
+        assert guest.post(P+"/support",json=payload).status_code==422
+        payload["consent"]=True
+        ticket=guest.post(P+"/support",json=payload)
+        assert ticket.status_code==201,ticket.text
+        id=ticket.json()["id"]
+        bad={"name":"Policy test","email":"policy@example.test","password":PW,"role":"traveler","policy_version":"wrong"}
+        assert guest.post(P+"/auth/register",json=bad).status_code==422
+        good=guest.post(P+"/auth/register",json={**bad,"policy_version":legal.VERSION})
+        assert good.status_code==201,good.text
+        with app.state.factory() as db:
+            assert db.get(PolicyAcceptance,good.json()["id"]).version==legal.VERSION
+        assert guest.get(P+"/admin/support").status_code==403
+        assert guest.put(P+"/admin/support/"+id,json={"closed":True}).status_code==403
+    login_admin(c)
+    assert c.get(P+"/admin/support").json()[0]["id"]==id
+    assert c.put(P+"/admin/support/"+id,json={"closed":True}).status_code==200
+    assert c.get(P+"/admin/support").json()==[]
+    assert c.get(P+"/admin/support?status=closed").json()[0]["id"]==id
+    assert c.get(P+"/admin/ad-readiness").json()["trust_pages"]==14
+    monkeypatch.setenv("ADSENSE_PUBLISHER","pub-1234567890123456")
+    monkeypatch.setenv("ADSENSE_SLOT","1234567890")
+    monkeypatch.setenv("ADSENSE_ENABLED","1")
+    monkeypatch.setenv("ADSENSE_CMP_READY","1")
+    monkeypatch.setenv("ADSENSE_SITE_APPROVED","0")
+    assert c.get(P+"/public-ad-config").json()["enabled"] is False

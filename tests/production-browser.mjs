@@ -16,6 +16,10 @@ try{
  for(const [act,next] of [["submit","approve"],["approve","publish"],["publish","publish"]]){await page.locator('#decision select[name="action"]').selectOption(act);await page.locator('#decision button[type="submit"]').click();await page.locator('#decision select[name="action"] option[value="'+next+'"]').waitFor({state:"attached"});await page.locator("#notice").filter({hasText:"Review decision saved"}).waitFor();}
  const response=await page.request.get(base+"/destinations/");assert.equal(response.status(),200);assert.match(await response.text(),/New published village/);
  await page.goto(base+"/");await page.locator(".mp-hero").waitFor();assert.match(await page.locator(".mp-bento").innerText(),/New published village/);
+ await page.locator('footer a[href="./privacy.html"]').click();await page.locator("h1").filter({hasText:"Privacy Policy"}).waitFor();assert.match(await page.locator("main").innerText(),/Google advertising/);
+ await page.goto(base+"/contact.html");await page.locator("#support-form").waitFor();await page.locator('#support-form input[name="email"]').fill("browser-visitor@example.test");await page.locator('#support-form select[name="topic"]').selectOption("General feedback");await page.locator('#support-form textarea[name="message"]').fill("Browser smoke support message.");await page.locator('#support-form input[name="consent"]').check();await page.locator('#support-form button[type="submit"]').click();await page.locator("#trust-status").filter({hasText:"Message received"}).waitFor();
+ await page.goto(base+"/cookies.html");await page.locator("[data-disable-ads]").click();assert.equal(await page.evaluate(()=>localStorage.getItem("mpghoomo.google.ads")),"no");
+ await page.goto(base+"/admin/#support");await page.locator("td").filter({hasText:"Browser smoke support message."}).waitFor();
  assert.deepEqual(errors,[]);
  console.log("Production browser smoke passed: public homepage, detail, guest visit, admin authentication, draft creation, review/publish, dynamic SEO and refreshed homepage.");
 }finally{await browser.close();}

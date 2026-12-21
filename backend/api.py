@@ -14,7 +14,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import FastAPI, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, HTMLResponse
-from . import mailer, seo
+from . import mailer, seo, legal
 from .mfa import verify_code
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (JSON, Boolean, ForeignKey, Integer, LargeBinary, String, Text,
@@ -64,6 +64,20 @@ class Account(Base):
     invite_code: Mapped[str] = mapped_column(String(32), unique=True)
     referred_by: Mapped[str | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
     created: Mapped[int] = mapped_column(Integer)
+class PolicyAcceptance(Base):
+    __tablename__="policy_acceptances"
+    account_id: Mapped[str]=mapped_column(ForeignKey("accounts.id"),primary_key=True)
+    version: Mapped[str]=mapped_column(String(20))
+    accepted_at: Mapped[int]=mapped_column(Integer)
+class SupportTicket(Base):
+    __tablename__="support_tickets"
+    id: Mapped[str]=mapped_column(String(32),primary_key=True)
+    email: Mapped[str]=mapped_column(String(254))
+    topic: Mapped[str]=mapped_column(String(80))
+    message: Mapped[str]=mapped_column(Text)
+    status: Mapped[str]=mapped_column(String(16),index=True)
+    created: Mapped[int]=mapped_column(Integer)
+    closed: Mapped[int]=mapped_column(Integer,default=0)
 class Notice(Base):
     __tablename__="notifications"
     id: Mapped[str]=mapped_column(String(32),primary_key=True)
@@ -278,7 +292,15 @@ class ReviewInput(Input):
 class ReviewDecision(Input):
     approved: bool
     note: str = Field(default="",max_length=500)
+class SupportInput(Input):
+    email: str=Field(max_length=254)
+    topic: str=Field(max_length=80)
+    message: str=Field(min_length=10,max_length=2000)
+    consent: bool
+class SupportDecision(Input):
+    closed: bool
 class Register(Input):
+    policy_version: str=Field(default="",max_length=20)
     name: str = Field(min_length=1, max_length=100)
     email: str = Field(max_length=254)
     password: str = Field(min_length=12, max_length=128)
@@ -490,6 +512,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         throttle(db,"register:"+ip(request),12,3600)
         email=email_value(x.email)
         if x.role not in ROLES or not x.name.strip(): fail(422,"Invalid registration")
+        if (x.policy_version or os.getenv("APP_ENV")=="production") and x.policy_version!=legal.VERSION: fail(422,"Accept the current terms and privacy notice before registering")
         business=None
         if x.role=="business":
             if not x.firebase_token: fail(422,"Mobile OTP verification required")
@@ -506,6 +529,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         db.add(u)
         try:
             db.flush()
+            if x.policy_version==legal.VERSION: db.add(PolicyAcceptance(account_id=u.id,version=legal.VERSION,accepted_at=now()))
             if business is not None:
                 attach_phone(db,u,x.firebase_token)
                 r=Record(id=uid(),kind="businesses",owner_id=u.id,status="draft",version=1,draft=business,published=None,updated=now(),review_note="")
@@ -688,21 +712,50 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def adsense_config():
         publisher=os.getenv("ADSENSE_PUBLISHER","")
         slot=os.getenv("ADSENSE_SLOT","")
-        return {"publisher":publisher if re.fullmatch(r"pub-\d{16}",publisher) else "","slot":slot if re.fullmatch(r"\d{6,20}",slot) else "","enabled":os.getenv("ADSENSE_ENABLED")=="1" and os.getenv("ADSENSE_CMP_READY")=="1" and bool(re.fullmatch(r"pub-\d{16}",publisher) and re.fullmatch(r"\d{6,20}",slot))}
+        return {"publisher":publisher if re.fullmatch(r"pub-\d{16}",publisher) else "","slot":slot if re.fullmatch(r"\d{6,20}",slot) else "","enabled":os.getenv("ADSENSE_ENABLED")=="1" and os.getenv("ADSENSE_SITE_APPROVED")=="1" and os.getenv("ADSENSE_CMP_READY")=="1" and bool(re.fullmatch(r"pub-\d{16}",publisher) and re.fullmatch(r"\d{6,20}",slot))}
     @app.get(P+"/public-ad-config")
-    def public_ad_config(): return adsense_config()
+    def public_ad_config(db:Session=Depends(db_dep)):
+        cfg=adsense_config();settings=settings_data(db)
+        cfg["enabled"]=cfg["enabled"] and all(settings.get(k) for k in ("operator_name","operator_address","contact_email")) and bool(db.scalar(select(func.count()).select_from(Record).where(Record.kind=="destinations",Record.published.is_not(None))))
+        return cfg
     @app.get("/ads.txt",include_in_schema=False)
     def ads_txt():
         publisher=adsense_config()["publisher"]
         return Response(("google.com, "+publisher+", DIRECT, f08c47fec0942fa0\n") if publisher else "",media_type="text/plain")
-    @app.get("/privacy.html",response_class=HTMLResponse,include_in_schema=False)
-    def privacy_page(db:Session=Depends(db_dep)):
-        from .legal import render
-        return render(origin,settings_data(db),"privacy")
-    @app.get("/terms.html",response_class=HTMLResponse,include_in_schema=False)
-    def terms_page(db:Session=Depends(db_dep)):
-        from .legal import render
-        return render(origin,settings_data(db),"terms")
+    def legal_handler(slug):
+        def page(db:Session=Depends(db_dep)):
+            return legal.render(origin,settings_data(db),slug)
+        return page
+    for slug in legal.PAGES:
+        app.add_api_route("/"+slug+".html",legal_handler(slug),methods=["GET"],response_class=HTMLResponse,include_in_schema=False,name="trust_"+slug)
+    @app.post(P+"/support",status_code=201)
+    def support_request(x:SupportInput,request:Request,db:Session=Depends(db_dep)):
+        throttle(db,"support-ip:"+ip(request),8,3600)
+        if not x.consent or x.topic not in legal.TOPICS: fail(422,"Choose a topic and consent to support processing")
+        email=email_value(x.email)
+        throttle(db,"support-email:"+email,4,3600)
+        message=clean(x.message,2000)
+        if len(message)<10: fail(422,"Enter at least ten characters")
+        row=SupportTicket(id=uid(),email=email,topic=x.topic,message=message,status="open",created=now(),closed=0)
+        db.add(row);db.commit();return {"id":row.id,"status":"received"}
+    @app.get(P+"/admin/support")
+    def support_inbox(status:str="open",limit:int=100,offset:int=0,u:Account=Depends(admin),db:Session=Depends(db_dep)):
+        if status not in {"open","closed","all"}: fail(422,"Invalid support filter")
+        q=select(SupportTicket)
+        if status!="all": q=q.where(SupportTicket.status==status)
+        rows=db.scalars(q.order_by(SupportTicket.created.desc(),SupportTicket.id).offset(max(0,offset)).limit(min(max(1,limit),100)))
+        return [{"id":r.id,"email":r.email,"topic":r.topic,"message":r.message,"status":r.status,"created":r.created,"closed":r.closed} for r in rows]
+    @app.put(P+"/admin/support/{id}")
+    def support_decision(id:str,x:SupportDecision,u:Account=Depends(admin),db:Session=Depends(db_dep)):
+        r=db.scalar(select(SupportTicket).where(SupportTicket.id==id).with_for_update())
+        if not r: fail(404,"Support request not found")
+        r.status="closed" if x.closed else "open";r.closed=now() if x.closed else 0
+        admin_event(db,u,id,"support-"+r.status);db.commit();return {"ok":True}
+    @app.get(P+"/admin/ad-readiness")
+    def ad_readiness(u:Account=Depends(admin),db:Session=Depends(db_dep)):
+        settings=settings_data(db);cfg=adsense_config()
+        counts={k:db.scalar(select(func.count()).select_from(Record).where(Record.kind==k,Record.published.is_not(None))) for k in ("destinations","attractions","gallery","knowledge","reels")}
+        return {"operator_configured":all(settings.get(k) for k in ("operator_name","operator_address","contact_email")),"publisher_configured":bool(cfg["publisher"]),"slot_configured":bool(cfg["slot"]),"approval_confirmed":os.getenv("ADSENSE_SITE_APPROVED")=="1","cmp_configured":os.getenv("ADSENSE_CMP_READY")=="1","ads_enabled":cfg["enabled"],"published":counts,"trust_pages":len(legal.PAGES)}
     @app.get(P+"/public-ads")
     def public_ads(placement:str="Homepage banner",destination_id:str="",db:Session=Depends(db_dep)):
         if placement not in {"Homepage banner","Destination page","Local directory","Creator feed"}: fail(422,"Unknown placement")
@@ -882,7 +935,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return seo.guide(origin,"/guides/"+kind+"/","Places near "+city,"Published places within 100 km straight-line distance.",'<section class="g9-panel"><h1>Places near '+city+'</h1><p>Within 100 km straight-line distance; road distance may differ.</p></section>'+seo.cards(nearby))
     @app.get("/sitemap.xml",include_in_schema=False)
     def sitemap(db:Session=Depends(db_dep)):
-        paths=["/","/destinations/","/guides/","/privacy.html","/terms.html"]+["/guides/"+x+"/" for x in [*categories,"near-indore","near-bhopal"]]+["/destinations/"+r["id"]+"/" for r in published_destinations(db)]
+        paths=["/","/destinations/","/guides/"]+legal.paths()+["/guides/"+x+"/" for x in [*categories,"near-indore","near-bhopal"]]+["/destinations/"+r["id"]+"/" for r in published_destinations(db)]
         return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join("<url><loc>"+seo.e(origin+p)+"</loc></url>" for p in paths)+"</urlset>",media_type="application/xml")
     @app.get(P+"/admin/audit")
     def audits(u:Account=Depends(admin),db:Session=Depends(db_dep)):

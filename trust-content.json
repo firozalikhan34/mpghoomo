@@ -1,0 +1,759 @@
+{
+  "version": "2026-12-21",
+  "links": [
+    [
+      "about.html",
+      "About us"
+    ],
+    [
+      "contact.html",
+      "Contact us"
+    ],
+    [
+      "privacy.html",
+      "Privacy policy"
+    ],
+    [
+      "terms.html",
+      "Terms and conditions"
+    ],
+    [
+      "disclaimer.html",
+      "Disclaimer"
+    ],
+    [
+      "cookies.html",
+      "Cookie choices"
+    ],
+    [
+      "refund-policy.html",
+      "Refund policy"
+    ],
+    [
+      "editorial-policy.html",
+      "Editorial & copyright"
+    ],
+    [
+      "faq.html",
+      "FAQ"
+    ],
+    [
+      "travel-tips.html",
+      "Travel reading room"
+    ]
+  ],
+  "pages": [
+    {
+      "slug": "about",
+      "title": "About MPGhoomo",
+      "group": "Discover",
+      "desc": "An independent Madhya Pradesh travel discovery platform focused on local places, traditions and communities.",
+      "sections": [
+        [
+          "Our purpose",
+          "A trip is more than a famous monument. It is also the walk through a village, a conversation with a craftsperson, the food you try and the smaller places you find along the way. MPGhoomo is built to make these experiences easier to discover across Madhya Pradesh."
+        ],
+        [
+          "Explore freely",
+          "Read destination guides, attractions, images, nearby recommendations and source-linked creator stories without registering. Our catalog-based planner helps narrow options, but does not replace official travel information or a local guide."
+        ],
+        [
+          "Support local communities",
+          "The platform is designed for hotels, homestays, artisans, shops, guides and transport providers. Browsing and basic listings are intended to remain free. Published listings are moderated; mobile verification establishes access to a number, not ownership or quality."
+        ],
+        [
+          "Editorial independence",
+          "We distinguish editorial information, contributor submissions and advertising, provide source links and media credits, and welcome corrections. We do not claim to represent the Government of Madhya Pradesh. Consult the relevant official authority for authoritative notices."
+        ]
+      ],
+      "links": [
+        [
+          "destinations/",
+          "Explore destinations"
+        ],
+        [
+          "travel-tips.html",
+          "Travel reading room"
+        ],
+        [
+          "editorial-policy.html",
+          "Editorial & copyright"
+        ],
+        [
+          "contact.html",
+          "Contact us"
+        ],
+        [
+          "https://www.mptourism.com/",
+          "Official MP Tourism"
+        ]
+      ]
+    },
+    {
+      "slug": "contact",
+      "title": "Contact MPGhoomo",
+      "group": "Support",
+      "desc": "Ask about listings, destination corrections, bookings, privacy, copyright, advertising or website feedback.",
+      "sections": [
+        [
+          "How we can help",
+          "Describe your question, including the relevant page, listing or order reference. For corrections, include a reliable supporting source. For a booking or refund concern, contact the relevant business as well as the platform."
+        ],
+        [
+          "Privacy and rights requests",
+          "Use a private support channel for access, correction, deletion, grievances or copyright concerns. Do not send passwords, OTPs, card numbers, bank credentials, identity documents or unnecessary sensitive information. We may need to verify that a request belongs to you."
+        ],
+        [
+          "Urgent travel concerns",
+          "MPGhoomo is not an emergency service and cannot guarantee response times or dispatch assistance. Contact the appropriate emergency or local authority for urgent concerns."
+        ]
+      ],
+      "links": [
+        [
+          "privacy.html",
+          "Privacy policy"
+        ],
+        [
+          "refund-policy.html",
+          "Refund policy"
+        ],
+        [
+          "editorial-policy.html",
+          "Editorial & copyright"
+        ],
+        [
+          "faq.html",
+          "FAQ"
+        ]
+      ]
+    },
+    {
+      "slug": "privacy",
+      "title": "Privacy Policy",
+      "group": "Legal",
+      "desc": "How MPGhoomo handles visitor information, accounts, browser storage, payments, advertising and privacy requests.",
+      "sections": [
+        [
+          "Scope",
+          "This notice covers the public explorer, travel guides, account workspaces, bookings and support. The static GitHub Pages demonstration does not process real accounts or payments. Live features apply only when deployed and enabled."
+        ],
+        [
+          "Information we process",
+          "Hosting infrastructure may process IP addresses, request details and device information. Browser location permission is requested for nearby discovery; coordinates are used to calculate nearby places. Guest saved places, passport, language, city, invite and preview preferences may be stored locally. Production registration collects name, email, password hash, session and referral information. Business verification records a verified mobile and Firebase UID. Submitted listings, images, reviews, follows, suggestions, inquiries, bookings and payment references are stored. Private support requests contain email, topic and message. Standard business registration does not collect identity documents."
+        ],
+        [
+          "Why we use information",
+          "We provide account and discovery services, manage reservations, authenticate users, moderate content, prevent abuse, respond to support and maintain transaction/audit records. Optional aggregate usage counts are controlled in the live workspace. You can browse without registering, deny location access and decline optional Google ads. Essential login cookies are needed for authenticated features."
+        ],
+        [
+          "Providers",
+          "Hosting and database providers process service data. Firebase/reCAPTCHA handle phone verification and abuse prevention when requested; SMTP providers deliver emails. Razorpay and configured merchants process hosted payments; MPGhoomo does not receive card or UPI credentials. External images, videos and maps can receive browser/network information. Providers may process information outside India under their policies."
+        ],
+        [
+          "Public and private",
+          "Published destinations, business and creator listings and approved reviews may be public. Opt-in public contact details are published; private verified numbers are not automatically listed. Private inquiries, support messages and financial records are restricted to authorized participants or administrators as appropriate."
+        ],
+        [
+          "Google advertising and third-party data",
+          "When AdSense is enabled, third-party vendors, including Google, may use cookies, web beacons, IP addresses and other identifiers to deliver and measure advertising. Google and its partners may personalize ads based on visits to this and other websites. Other approved ad technology vendors may process data; the configured consent platform provides the applicable vendor list and choices. Manage personalized advertising through Google My Ad Center or the industry opt-out site below. Google ads remain off in the preview and until production activation and required consent controls are configured."
+        ],
+        [
+          "Retention and deletion",
+          "Login sessions expire after up to seven days; verification and reset links expire after 30 minutes. Account information is kept while needed for service. Account deletion requires resolving open orders/refunds. The app removes or pseudonymizes personal profile information, unpublishes owned listings and removes personal journey, review and inquiry data. Pseudonymized transaction and audit records may remain for accounting, disputes and security. Closed support tickets are scheduled for deletion after 90 days when maintenance runs. Backups and external providers have separate retention procedures."
+        ],
+        [
+          "Your choices and children's privacy",
+          "Contact us for access, correction, deletion or grievances, or use cookie settings to withdraw optional choices. Some records may be retained to resolve legal or transaction obligations. Accounts and reservations are intended for adults aged 18 or older; contact us if a child has submitted personal information."
+        ],
+        [
+          "Security and changes",
+          "Production uses HTTPS, hashed passwords, restricted sessions, role controls and admin MFA. No service is risk-free. This policy version identifies the current notice; material changes should be reviewed before publication."
+        ]
+      ],
+      "links": [
+        [
+          "cookies.html",
+          "Cookie choices"
+        ],
+        [
+          "contact.html",
+          "Contact us"
+        ],
+        [
+          "https://policies.google.com/technologies/partner-sites",
+          "How Google uses data on partner sites"
+        ],
+        [
+          "https://myadcenter.google.com/",
+          "Google My Ad Center"
+        ],
+        [
+          "https://www.aboutads.info/choices/",
+          "Industry advertising opt-out"
+        ],
+        [
+          "https://firebase.google.com/support/privacy",
+          "Firebase privacy"
+        ],
+        [
+          "https://razorpay.com/privacy/",
+          "Razorpay privacy"
+        ]
+      ]
+    },
+    {
+      "slug": "terms",
+      "title": "Terms and Conditions",
+      "group": "Legal",
+      "desc": "Rules for browsing, accounts, publishing, reservations and business interactions.",
+      "sections": [
+        [
+          "Eligibility and acceptance",
+          "Use the service lawfully. Review these terms and the privacy policy before registration. Account holders and people making reservations must be 18 or older and able to enter a binding agreement. Guest browsing is free."
+        ],
+        [
+          "Nature of service",
+          "MPGhoomo is an independent tourism discovery, listing and reservation platform, not a government authority, hotel operator, transport carrier or insurer. The demonstration cannot create real accounts, bookings or payments. In production only enabled features and explicitly bookable offers are available."
+        ],
+        [
+          "Account and contributor duties",
+          "Provide accurate information and protect credentials. Do not impersonate, spam, manipulate reviews, publish harmful material or infringe rights. Businesses must maintain accurate prices, location, stock and public contact details. Obtain media rights before uploading. We may moderate, reject, suspend or remove misleading content."
+        ],
+        [
+          "Reservations and payment",
+          "Reservations cover specified dates, units and accepted price; the end date is excluded. Online booking payments use the configured merchant's hosted link, and advertising invoices use a separate platform account. Never share OTPs or payment credentials. Review business conditions and server-confirmed order status."
+        ],
+        [
+          "Cancellation and refunds",
+          "Unpaid cancellations release inventory when no unresolved payment remains. Paid cancellations create refund requests; the merchant processes refunds and the system verifies the result. Read the refund policy. Applicable consumer protections remain unaffected."
+        ],
+        [
+          "Content and advertising",
+          "Third-party materials remain subject to their rights. Sponsored placements are labeled and do not imply endorsement or guaranteed results. Do not click advertising to support the site or generate artificial traffic."
+        ],
+        [
+          "Availability and complaints",
+          "We cannot guarantee uninterrupted service, current travel conditions or third-party performance. Verify important information directly. Contact us about complaints. Nothing in these terms excludes rights that cannot lawfully be waived."
+        ]
+      ],
+      "links": [
+        [
+          "privacy.html",
+          "Privacy policy"
+        ],
+        [
+          "refund-policy.html",
+          "Refund policy"
+        ],
+        [
+          "disclaimer.html",
+          "Disclaimer"
+        ],
+        [
+          "editorial-policy.html",
+          "Editorial & copyright"
+        ],
+        [
+          "contact.html",
+          "Contact us"
+        ]
+      ]
+    },
+    {
+      "slug": "disclaimer",
+      "title": "Disclaimer",
+      "group": "Legal",
+      "desc": "Limitations of travel information, maps, recommendations, business listings and external media.",
+      "sections": [
+        [
+          "Travel information",
+          "Guides are editorial starting points, not official schedules. Prices, opening hours, access, roads, permits and facilities may change. Verify details with official tourism, monument, forest and local authorities."
+        ],
+        [
+          "Maps and recommendations",
+          "Nearby distances may be straight-line estimates; coordinate plots are not navigation maps. Ghoomo AI uses catalog rules and published information, not a live travel agent or emergency service. Confirm travel time, routes and transport independently."
+        ],
+        [
+          "Safety and accessibility",
+          "Follow local barriers and instructions near water, cliffs, trails and heritage structures. Check accessibility, weather and suitability directly with the responsible authority. The site is not a medical or emergency service."
+        ],
+        [
+          "Businesses and creators",
+          "A published listing or verified mobile number does not establish business ownership, qualifications, quality or guaranteed availability. Photos may show another season. Confirm offers, rates and cancellation conditions."
+        ],
+        [
+          "External sites and independence",
+          "External links are for convenience and attribution. We do not control third-party services. Sponsored content is labeled and not an endorsement. MPGhoomo is independent of official tourism authorities."
+        ]
+      ],
+      "links": [
+        [
+          "https://www.mptourism.com/",
+          "Official MP Tourism"
+        ],
+        [
+          "editorial-policy.html",
+          "Editorial & copyright"
+        ],
+        [
+          "contact.html",
+          "Contact us"
+        ],
+        [
+          "terms.html",
+          "Terms and conditions"
+        ]
+      ]
+    },
+    {
+      "slug": "cookies",
+      "title": "Cookie Policy and Privacy Choices",
+      "group": "Legal",
+      "desc": "Essential cookies, device storage, usage measurement and optional advertising choices.",
+      "sections": [
+        [
+          "Essential cookies",
+          "Production uses the restricted mpghoomo_session authentication cookie for up to seven days. Signing out ends the session; blocking essential cookies prevents signed-in features. The demonstration does not use the production session."
+        ],
+        [
+          "Browser storage",
+          "Language, city, guest saved places, passport, preview and referral preferences may be stored locally or for the session. Clearing site data may remove guest journeys and preferences."
+        ],
+        [
+          "Optional usage counts",
+          "The live workspace offers optional aggregate catalog, destination and share counts. This is a session-based choice; counts are not unique visitors. Use the control below to turn off the current browser session preference."
+        ],
+        [
+          "Third-party services",
+          "When enabled, Google and other approved vendors may use cookies, web beacons, IP addresses and identifiers for ads and measurement, including personalization based on past visits. Firebase, images, video and map services may use their own storage or identifiers when used."
+        ],
+        [
+          "Manage your choices",
+          "Google ads are off unless enabled by the operator and opted in through the homepage. The control below disables this site's optional ads preference. It does not erase third-party cookies or replace a certified consent manager. Use browser settings and the linked advertising controls for those purposes."
+        ]
+      ],
+      "links": [
+        [
+          "privacy.html",
+          "Privacy policy"
+        ],
+        [
+          "https://policies.google.com/technologies/partner-sites",
+          "How Google uses data on partner sites"
+        ],
+        [
+          "https://myadcenter.google.com/",
+          "Google My Ad Center"
+        ],
+        [
+          "https://www.aboutads.info/choices/",
+          "Industry advertising opt-out"
+        ]
+      ]
+    },
+    {
+      "slug": "refund-policy",
+      "title": "Booking, Cancellation and Refund Policy",
+      "group": "Legal",
+      "desc": "Reservation status, onsite payment, online cancellation and merchant refund handling.",
+      "sections": [
+        [
+          "Before reserving",
+          "Only explicitly bookable accommodation and vehicle offers have date-wise inventory. Review dates, quantity, capacity, total including taxes and merchant conditions. Availability reflects reserved stock and business-supplied information; merchants must account for outside bookings."
+        ],
+        [
+          "Payment",
+          "Choose onsite payment or an enabled merchant-hosted link. The server calculates the amount in INR. A screenshot or browser return is not proof of payment. Check the workspace and avoid paying again while an earlier payment is unresolved."
+        ],
+        [
+          "Unpaid cancellation",
+          "Cancel eligible unpaid reservations in My bookings & invoices. If an online link may still be active, the provider is checked before releasing inventory. Contact support if the state is unclear."
+        ],
+        [
+          "Paid cancellation",
+          "Paid cancellation creates a refund request. The merchant handles it through Razorpay or its provider according to disclosed conditions and applicable rights. MPGhoomo verifies a full refund before releasing reserved inventory. Processing time depends on merchant, bank and provider; we do not promise a fixed time or blanket nonrefundable rule."
+        ],
+        [
+          "Advertising invoices",
+          "Campaign duration, placement and amount must be agreed before payment. Payment does not guarantee impressions or sales. Billed campaigns require paid status and editorial approval; refund-requested campaigns stop displaying."
+        ],
+        [
+          "Support",
+          "Keep order and provider references. Contact the business and private MPGhoomo support. Never send OTPs, card numbers or payment passwords. Applicable consumer rights remain intact."
+        ]
+      ],
+      "links": [
+        [
+          "terms.html",
+          "Terms and conditions"
+        ],
+        [
+          "contact.html",
+          "Contact us"
+        ],
+        [
+          "live/#orders",
+          "My bookings & invoices (live)"
+        ]
+      ]
+    },
+    {
+      "slug": "editorial-policy",
+      "title": "Editorial, Community and Copyright Policy",
+      "group": "Trust",
+      "desc": "Our approach to source-linked content, media rights, corrections, moderation and advertising.",
+      "sections": [
+        [
+          "Editorial purpose",
+          "We aim to help visitors understand Madhya Pradesh and support local communities with original explanations and practical advice. Editorial information, contributors and ads should be distinguishable."
+        ],
+        [
+          "Sources and corrections",
+          "We link relevant sources and encourage readers to verify changing details. We do not claim every site has been personally visited or every opening time is current. Send inaccurate page URLs, proposed corrections and sources through Contact."
+        ],
+        [
+          "Photography and video",
+          "Creators retain their rights. Images need permission, a suitable license or other valid rights. Credit and license details should accompany them. Source-linked media is not automatically owned by MPGhoomo. Do not republish third-party content without permission. Use illustrations when verified photos are unavailable."
+        ],
+        [
+          "Moderation",
+          "Business and creator submissions, reviews and suggestions are moderated. Fake reviews, misleading offers, harassment, hate, exploitation, dangerous or infringing material and spam may be removed. Report concerns privately."
+        ],
+        [
+          "Copyright complaints",
+          "Identify the original work, allegedly infringing URL, your relationship to the rights holder and a way to contact you. We may request evidence, review the complaint and correct or remove content as appropriate. Do not post private documents publicly."
+        ],
+        [
+          "Commercial independence",
+          "Sponsored campaigns are labeled. Advertisers do not purchase favorable reviews or automatic editorial acceptance. Google ads are not placed on login, legal or empty listing screens. We do not ask visitors to click ads."
+        ]
+      ],
+      "links": [
+        [
+          "contact.html",
+          "Contact us"
+        ],
+        [
+          "privacy.html",
+          "Privacy policy"
+        ],
+        [
+          "disclaimer.html",
+          "Disclaimer"
+        ],
+        [
+          "travel-tips.html",
+          "Travel reading room"
+        ]
+      ]
+    },
+    {
+      "slug": "faq",
+      "title": "Frequently Asked Questions",
+      "group": "Support",
+      "desc": "Answers for travelers, businesses, creators, accounts and payments.",
+      "sections": [
+        [
+          "Is browsing free?",
+          "Yes. Explore destination guides, nearby places and creator stories without registration."
+        ],
+        [
+          "Can I add a business?",
+          "In the live workspace select your business type and nearest destination and verify your mobile. The listing remains a draft until review. The preview is not real registration."
+        ],
+        [
+          "Can creators contribute?",
+          "A live creator account can submit profiles and source-linked stories for review. Share original work or content you have permission to use."
+        ],
+        [
+          "How does Ghoomo AI work?",
+          "It matches your preferences to published catalog information and knowledge. It does not guarantee road distance, weather or current opening times."
+        ],
+        [
+          "Can I book a room or vehicle?",
+          "In production, explicitly bookable offers have date-based availability. Choose onsite payment or an enabled merchant link and check server-confirmed order status."
+        ],
+        [
+          "How can I request a correction or refund?",
+          "Contact us with the relevant page or order ID. Contact the merchant directly about changes and refunds. Read our refund policy."
+        ],
+        [
+          "How do I delete my account or manage cookies?",
+          "Use Delete account in the live workspace after resolving open orders, or contact support. Cookie Policy contains optional preferences."
+        ],
+        [
+          "Is MPGhoomo official government tourism?",
+          "No. Consult the relevant official authority for authoritative travel notices."
+        ]
+      ],
+      "links": [
+        [
+          "contact.html",
+          "Contact us"
+        ],
+        [
+          "refund-policy.html",
+          "Refund policy"
+        ],
+        [
+          "cookies.html",
+          "Cookie choices"
+        ],
+        [
+          "destinations/",
+          "Explore destinations"
+        ]
+      ]
+    },
+    {
+      "slug": "travel-tips",
+      "title": "MPGhoomo Travel Reading Room",
+      "group": "Discover",
+      "desc": "Original practical guidance for travel planning, heritage visits, nature outings and local craft shopping.",
+      "sections": [
+        [
+          "Plan with purpose",
+          "A good trip starts with a realistic route, some spare time and an idea of what you want to experience. These editorial notes help you make decisions rather than simply collect names."
+        ],
+        [
+          "Read before you go",
+          "Use the guides below alongside our destination directory and current official sources. We keep price, distance and timing advice conditional when it depends on route or season."
+        ]
+      ],
+      "links": [
+        [
+          "mp-weekend-planning.html",
+          "Plan an MP weekend"
+        ],
+        [
+          "heritage-travel-guide.html",
+          "Heritage travel guide"
+        ],
+        [
+          "waterfall-safety.html",
+          "Waterfall and monsoon travel"
+        ],
+        [
+          "local-crafts-guide.html",
+          "Shop local crafts responsibly"
+        ],
+        [
+          "destinations/",
+          "Explore destinations"
+        ]
+      ]
+    },
+    {
+      "slug": "mp-weekend-planning",
+      "title": "How to Plan a Madhya Pradesh Weekend",
+      "group": "Travel guide",
+      "desc": "Choose a base, pair destinations, allow realistic travel time and support local businesses.",
+      "sections": [
+        [
+          "Choose one base",
+          "Start from the town where you will sleep or arrive. Pick one main experience and an optional nearby stop per day. Compare a riverside craft outing in Maheshwar with a heritage-focused visit in Mandu. Choose according to your starting point and interests rather than assuming that places close on a map are easy to combine."
+        ],
+        [
+          "Build a realistic route",
+          "Nearby discovery gives approximate straight-line distances. Check actual road routes, conditions, and transport or driver availability before leaving. Budget time for meals, parking, walking, ticket queues and unexpected delays. Schedule the farthest stop earlier instead of depending on a tight evening return."
+        ],
+        [
+          "Keep the arrival day simple",
+          "If arriving late, choose a short walk or market rather than rushing to a major attraction. Confirm check-in. If traveling with children, older people or anyone needing accessibility support, ask about toilets, steps, shade and rest areas beforehand."
+        ],
+        [
+          "Plan spending",
+          "Estimate transport, accommodation, meals, entry, guide fees and contingency separately. Compare the final cost and cancellation conditions instead of the headline rate. Confirm the location and service directly with a business and keep receipts."
+        ],
+        [
+          "Make time for local experiences",
+          "Choose a craft shop, meal or guided walk that fits your interests. Ask permission before photographing people or their work. Leave time for conversations; use the saved places and passport tools to remember what you enjoyed."
+        ],
+        [
+          "Before departure",
+          "Check official hours and weather, confirm stay and routes, save contacts, carry water and review the return plan. If conditions change, skip the optional stop. A comfortable trip can be more memorable than a crowded schedule."
+        ]
+      ],
+      "links": [
+        [
+          "destinations/",
+          "Explore destinations"
+        ],
+        [
+          "travel-tips.html",
+          "Travel reading room"
+        ],
+        [
+          "guides/near-indore/",
+          "Explore around Indore"
+        ],
+        [
+          "guides/near-bhopal/",
+          "Explore around Bhopal"
+        ],
+        [
+          "#ai",
+          "Ghoomo AI planner"
+        ]
+      ]
+    },
+    {
+      "slug": "heritage-travel-guide",
+      "title": "Make a Heritage Visit More Meaningful",
+      "group": "Travel guide",
+      "desc": "Explore MP forts, temples and historic landscapes with curiosity, respect and a practical plan.",
+      "sections": [
+        [
+          "Start with a question",
+          "Rather than treating a monument as a photo stop, ask what its setting reveals about the people who used it. Notice entrances, courtyards, water and surrounding settlements. Read a short introduction beforehand and let the place guide your curiosity."
+        ],
+        [
+          "Compare experiences",
+          "Mandu, Orchha, Sanchi and Khajuraho offer different architectural and cultural experiences. Choose according to your interests rather than treating heritage sites as interchangeable. Read source-linked notes, then confirm access with the site authority."
+        ],
+        [
+          "Allow time to look",
+          "Pause at masonry, inscriptions, layout or carved surfaces. Do not touch fragile carvings, climb restricted walls or leave marks. Ask a local guide about fees, route and language before agreeing."
+        ],
+        [
+          "Respect living religious sites",
+          "Some historic places are active places of worship. Follow dress, footwear, entry and photography rules. Ask before photographing worshippers or rituals, and accept changes during ceremonies."
+        ],
+        [
+          "Plan for comfort",
+          "Historic buildings may have uneven ground, stairs or little shade. Wear suitable footwear and carry water. Ask the authority about step-free access rather than assuming it from a photograph. Avoid restricted areas."
+        ],
+        [
+          "Share what you learned",
+          "Distinguish a guide's story from verified history. Share photos where permitted and credit others' work. Send source-backed corrections when you find an inaccurate entry."
+        ]
+      ],
+      "links": [
+        [
+          "destinations/",
+          "Explore destinations"
+        ],
+        [
+          "travel-tips.html",
+          "Travel reading room"
+        ],
+        [
+          "guides/heritage/",
+          "MP heritage collection"
+        ],
+        [
+          "https://asi.nic.in/",
+          "Archaeological Survey of India"
+        ]
+      ]
+    },
+    {
+      "slug": "waterfall-safety",
+      "title": "Planning a Waterfall and Monsoon Outing in MP",
+      "group": "Travel guide",
+      "desc": "Practical checks for waterfall, riverside and nature visits while respecting local restrictions.",
+      "sections": [
+        [
+          "Decide before departure",
+          "Waterfall and riverside conditions can change quickly in rain. Check current weather and access notices and ask local authorities about restrictions. A beautiful recent photo does not establish that a route is safe today."
+        ],
+        [
+          "Choose permitted viewpoints",
+          "Use designated viewing areas and established paths. Avoid cliff edges, slippery rocks, fast water and flooded crossings. Never cross barriers for a photograph or enter a restricted pool. If access is closed, choose another place."
+        ],
+        [
+          "Allow time and alternatives",
+          "Rain can affect roads and visibility. Check the return route and transport, not only a straight-line distance estimate. Have an alternative indoor or town-based activity if conditions deteriorate."
+        ],
+        [
+          "Pack sensible supplies",
+          "Wear suitable footwear, carry water and a charged phone, protect essentials from rain and tell someone your plan. Stay together when traveling with people needing assistance. Confirm facilities locally."
+        ],
+        [
+          "Photograph safely",
+          "Use a permitted viewpoint. Never step onto a wet ledge to frame a photo or turn your back on moving water. Leave no litter and follow staff instructions even if other visitors ignore them."
+        ],
+        [
+          "Know when to turn back",
+          "If water rises, thunder occurs nearby or routes become unsafe, stop and follow local guidance. Do not attempt a risky crossing or rescue. Seek local emergency assistance when needed. MPGhoomo is not an emergency service."
+        ]
+      ],
+      "links": [
+        [
+          "https://www.mptourism.com/",
+          "Official MP Tourism"
+        ],
+        [
+          "disclaimer.html",
+          "Disclaimer"
+        ],
+        [
+          "travel-tips.html",
+          "Travel reading room"
+        ],
+        [
+          "guides/nature/",
+          "MP nature collection"
+        ],
+        [
+          "https://mausam.imd.gov.in/",
+          "India Meteorological Department"
+        ]
+      ]
+    },
+    {
+      "slug": "local-crafts-guide",
+      "title": "Buying Local Crafts and Handloom Responsibly in MP",
+      "group": "Travel guide",
+      "desc": "Discover craft communities, ask about products, compare prices and shop respectfully.",
+      "sections": [
+        [
+          "Make craft part of a trip",
+          "A market or workshop adds a different dimension to a destination. Our Maheshwar guide highlights handloom traditions. Allow time to browse without promising yourself a purchase. Check access and ask whether visitors are welcome."
+        ],
+        [
+          "Ask useful questions",
+          "For textiles ask about material, production method, care instructions and whether a piece is locally made. For handicrafts ask about maker, materials and fragility. Price alone does not establish authenticity. Request evidence if a certification matters."
+        ],
+        [
+          "Compare like with like",
+          "Similar-looking items can differ in fabric, finish, size and labor. Compare actual details rather than only the lowest price. Ask about final cost, receipts, returns and delivery, including who handles damage."
+        ],
+        [
+          "Respect the people",
+          "Ask before photographing an artisan or unfinished design. Do not interfere with production or treat a workshop as a staged attraction. Confirm demonstration price, duration and what is included."
+        ],
+        [
+          "Use listings carefully",
+          "A published directory entry or verified mobile number does not certify a product. Confirm hours, stock and address directly. Avoid sending money to unknown accounts, use supported payment channels and keep receipts."
+        ],
+        [
+          "Share useful feedback",
+          "Describe what you experienced, such as helpful product information or agreed delivery. Avoid judging an entire community from one shop. Report inaccurate listings with supporting details."
+        ]
+      ],
+      "links": [
+        [
+          "destinations/",
+          "Explore destinations"
+        ],
+        [
+          "editorial-policy.html",
+          "Editorial & copyright"
+        ],
+        [
+          "travel-tips.html",
+          "Travel reading room"
+        ],
+        [
+          "#local-businesses",
+          "Discover local businesses"
+        ],
+        [
+          "#business",
+          "List a local business"
+        ]
+      ]
+    }
+  ]
+}

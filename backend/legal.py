@@ -1,26 +1,31 @@
-"""Public notices, rendered from real operator settings, not invented legal identity."""
+"""Public trust and editorial pages, sharing the static preview content."""
+import json
+from pathlib import Path
 from . import seo
+
+DATA=json.loads((Path(__file__).resolve().parent.parent/"trust-content.json").read_text(encoding="utf-8"))
+VERSION=DATA["version"]
+PAGES={p["slug"]:p for p in DATA["pages"]}
+TOPICS=("General feedback","Destination correction","Business / creator listing","Booking / refund","Privacy / grievance","Copyright","Advertising","Accessibility")
+def href(path):
+    return path if path.startswith("https://") else "/"+path
+def footer():
+    return '<nav class="g9-trust-links" aria-label="About, support and policies">'+''.join(seo.link(href(p),l) for p,l in DATA["links"])+'</nav>'
+def paths(): return ["/"+slug+".html" for slug in PAGES]
+def support_form():
+    return ('<section class="g9-panel"><h2>Send a private support request</h2><p>Your request goes to the site administrator, not a public forum. Do not send passwords, OTPs, identity documents or financial credentials.</p>'
+            '<form id="support-form" action="/api/v1/support" method="post"><label>Your email<input name="email" type="email" autocomplete="email" required maxlength="254"></label><label>Topic<select name="topic" required><option value="">Choose a topic</option>'+''.join('<option>'+seo.e(t)+'</option>' for t in TOPICS)+'</select></label>'
+            '<label>Message (include the page or order reference where relevant)<textarea name="message" rows="6" minlength="10" maxlength="2000" required></textarea></label><label class="trust-check"><input type="checkbox" name="consent" required> I have read the privacy policy and agree that my email and message may be used to handle this request.</label><p>'+seo.link("/privacy.html","Privacy policy")+'</p><button class="g9-btn" type="submit">Send private request</button></form><p id="trust-status" role="status" aria-live="polite"></p></section>')
 def render(origin,d,kind):
-    e=seo.e
-    operator=d.get("operator_name") or "Operator details not yet configured"
-    contact=d.get("contact_email") or "Contact not yet configured"
-    details='<p><strong>Operator:</strong> '+e(operator)+'<br><strong>Address:</strong> '+e(d.get("operator_address") or "Not yet configured")+'<br><strong>Contact:</strong> '+e(contact)+'</p>'
-    warning="" if all(d.get(k) for k in ("operator_name","operator_address","contact_email")) else '<p><strong>Launch notice: complete the operator identity and review these notices before accepting public registrations or payments.</strong></p>'
-    if kind=="privacy":
-        title="Privacy policy"
-        parts=[("Information we process","Account names and email, password hashes, session identifiers, verified business mobile and Firebase UID, business and creator listings, messages, reviews, travel journal, orders, payment references and limited aggregate event counts. Device-local preferences and guest travel data remain in your browser. Location is requested only when you choose nearby discovery."),
-        ("Why we use it","Provide accounts and tourism discovery, authenticate users, moderate content, manage availability, route inquiries and payments, prevent abuse, maintain audit and transaction records, and respond to support requests."),
-        ("Providers and publication","Firebase processes phone authentication. SMTP providers deliver requested account emails. Razorpay or the merchant processes hosted payments; MPGhoomo does not receive card or UPI credentials. Published listings and approved reviews are public. Opt-in contact numbers are public; private verified mobile numbers are not automatically published. External media and map links can contact third parties."),
-        ("Advertising and browser choices","Local advertisements are labeled. Google ads are optional and require separate configuration and applicable consent controls. Browser settings may retain language and ad preference. Change your ad preference on the homepage."),
-        ("Retention and account deletion","Delete your account in your workspace using your password. Open orders or refunds must be resolved first. Profile data is pseudonymized or removed, listings unpublished, private inquiries and travel/review data removed. Pseudonymized transaction and audit records remain for accounting, dispute and security purposes. External providers and backups require separate retention handling; contact the operator for access, correction, deletion or grievance requests."),
-        ("Security and contact","HTTPS, hashed passwords, restricted sessions, admin MFA and access controls are used in production. No system can guarantee absolute security. Contact the operator with privacy questions or requests.")]
-    else:
-        title="Terms of use, bookings and cancellation"
-        parts=[("Service","MPGhoomo is an independent tourism discovery and local-business listing platform. Browsing is free. Editorial data and approximate directions are not guarantees of opening, safety, travel time or availability."),
-        ("Contributors","Publish accurate information, own or have permission for media, and use only opt-in public contact details. Mobile verification is not verification of business ownership. Misleading, harmful or infringing content may be rejected or removed."),
-        ("Booking and payments","Only explicitly bookable accommodation and vehicle offers have date-wise inventory. End date is excluded. Review the total and business conditions before reserving. Pay at the property or use a hosted link only when a merchant account is configured. Online booking payment goes to the configured merchant, not a pooled MPGhoomo balance. Platform advertising invoices use a separate payment account."),
-        ("Cancellation and refunds","Cancel unpaid reservations through your workspace. Paid cancellations become refund requests; the merchant handles the refund through its payment provider. The system verifies a full refund before releasing reserved inventory. Contact the merchant and operator for disputes. Any merchant-specific conditions, including permitted charges, must be disclosed before purchase. These pages do not set a blanket nonrefundable policy."),
-        ("Community and advertising","Reviews and place suggestions are moderated. Advertising invoices do not guarantee impressions, leads, bookings or revenue. Paid advertisements still require editorial approval and publication."),
-        ("Support","Use the contact details above for booking problems, privacy requests, content complaints or payment disputes. Nothing in these terms limits non-waivable consumer rights.")]
-    body='<section class="g9-panel"><h1>'+e(title)+'</h1>'+details+warning+''.join('<h2>'+e(h)+'</h2><p>'+e(v)+'</p>' for h,v in parts)+'</section>'
-    return seo.guide(origin,"/privacy.html" if kind=="privacy" else "/terms.html",title,title,body)
+    e=seo.e;p=PAGES[kind]
+    complete=all(d.get(k) for k in ("operator_name","operator_address","contact_email"))
+    identity=""
+    if kind in {"about","contact","privacy","terms","refund-policy","disclaimer"}:
+        identity='<section class="g9-panel trust-note"><h2>Operator & support</h2><p><strong>Operator:</strong> '+e(d.get("operator_name") or "Not yet configured")+'<br><strong>Address:</strong> '+e(d.get("operator_address") or "Not yet configured")+'<br><strong>Contact:</strong> '+(seo.link("mailto:"+d["contact_email"],d["contact_email"]) if d.get("contact_email") else "Use the private contact form")+'</p>'+seo.link("/contact.html","Contact / grievance channel")+(('<p><strong>Launch notice:</strong> actual operator details and legal review must be completed before public launch.</p>') if not complete else "")+'</section>'
+    controls=""
+    if kind=="cookies":
+        controls='<section class="g9-panel"><h2>Manage optional preferences</h2><button type="button" class="g9-btn g9-outline" data-disable-ads>Turn off optional Google ads</button> <button type="button" class="g9-btn g9-outline" data-disable-metrics>Turn off optional usage counts</button><p id="trust-status" role="status"></p></section>'
+    if kind=="contact": controls=support_form()
+    body='<div class="trust-wrap"><nav class="g9-crumb" aria-label="Breadcrumb">'+seo.link("/","Home")+' / <span aria-current="page">'+e(p["title"])+'</span></nav><div class="trust-heading"><p class="g9-label">'+e(p["group"].upper())+' · MPGHOOMO</p><h1>'+e(p["title"])+'</h1><p class="trust-lead">'+e(p["desc"])+'</p><p class="g9-small">Content version · '+e(VERSION)+'</p></div>'+identity+'<div class="trust-layout"><article class="g9-panel trust-article">'+''.join('<section><h2>'+e(h)+'</h2><p>'+e(v)+'</p></section>' for h,v in p["sections"])+'</article><aside class="g9-panel trust-aside"><h2>Useful links</h2><nav>'+''.join(seo.link(href(path),label) for path,label in p["links"])+'</nav><h3>MPGhoomo</h3>'+footer()+'</aside></div>'+controls+'</div>'
+    if controls: body+='<script type="module" src="/trust-controls.mjs"></script>'
+    return seo.guide(origin,"/"+kind+".html",p["title"],p["desc"],body)

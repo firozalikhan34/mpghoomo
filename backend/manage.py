@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 from sqlalchemy import select, delete
-from .api import app, Base, Account, Record, RateBucket, LoginSession, MailToken, AdminMFA, PH, EMAIL, TYPES, FIELDS, uid, now
+from .api import app, Base, Account, Record, RateBucket, LoginSession, MailToken, SupportTicket, AdminMFA, PH, EMAIL, TYPES, FIELDS, uid, now
 import secrets
 
 def main():
@@ -59,6 +59,7 @@ def main():
             db.execute(delete(LoginSession).where(LoginSession.expires<=now()))
             db.execute(delete(RateBucket).where(RateBucket.expires<=now()))
             db.execute(delete(MailToken).where(MailToken.expires<=now()))
+            db.execute(delete(SupportTicket).where(SupportTicket.status=="closed",SupportTicket.closed<now()-90*86400))
             db.commit(); print("Expired sessions and rate buckets removed")
         else: raise SystemExit("Use migrate, admin, mfa, seed, reconcile, prune or preflight")
 if __name__=="__main__": main()

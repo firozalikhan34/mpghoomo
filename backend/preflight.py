@@ -22,6 +22,7 @@ def report(app):
             row=db.get(SiteSetting,"site");d=row.value if row else {}
             checks["operator_identity"]=all(d.get(k) for k in ("operator_name","operator_address","contact_email"))
     checks["platform_payment_config"]=bool(gateway.credentials("platform"))
+    checks["adsense_site_approval_attested"]=os.getenv("ADSENSE_SITE_APPROVED")=="1"
     checks["adsense_configuration"]=bool(re.fullmatch(r"pub-\d{16}",os.getenv("ADSENSE_PUBLISHER","")) and os.getenv("ADSENSE_CMP_READY")=="1")
     for k,v in checks.items(): print(k+": "+("configured" if v else "not configured / pending"))
     print("Configuration only. Actual Firebase SMS, email delivery, Razorpay payment/refund, HTTPS, AdSense approval and Search Console verification need live tests.")

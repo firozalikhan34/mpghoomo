@@ -94,3 +94,7 @@ The production public UI, original-design admin, dynamic SEO, community workflow
 
 ## V11
 Booking calendar, direct-merchant hosted payment links, local ad invoices, Hindi UI, in-app notifications, account deletion, and deployment/backup/preflight tooling. See [V11 launch guide](docs/v11-launch.md). Live services require configuration and tests. Staff permissions and business document verification intentionally excluded.
+
+
+## V11.1 — Trust pages and AdSense readiness
+14 static and production policy/reading pages, private support inbox, terms acceptance, navigation/sitemap and Google verification hooks. See [review and launch guide](docs/v11.1-adsense-readiness.md). Actual Google approval, operator details and certified consent setup remain required.

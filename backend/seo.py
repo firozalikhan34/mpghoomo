@@ -8,14 +8,15 @@ def link(url,title): return '<a href="'+e(url)+'">'+e(title)+'</a>'
 def safe_link(url,title):
     return link(url,title) if isinstance(url,str) and url.startswith("https://") else ""
 def guide(origin,path,title,description,body,ld=None):
+    from .legal import footer
     url=origin+path
     schema=json.dumps(ld or {"@context":"https://schema.org","@type":"WebPage","name":title,"url":url},ensure_ascii=False).replace("<","\\u003c")
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
       '<title>'+e(title)+' | MPGhoomo</title><meta name="description" content="'+e(description[:280])+'"><link rel="canonical" href="'+e(url)+'">'
       '<meta property="og:title" content="'+e(title)+'"><meta property="og:description" content="'+e(description[:280])+'"><meta property="og:url" content="'+e(url)+'">'
       '<link rel="stylesheet" href="/growth.css"><script type="application/ld+json">'+schema+'</script></head><body class="g9-guide">'
-      '<header class="g9-header"><a class="g9-brand" href="/"><img src="/assets/mark.svg" width="38" height="38" alt="">MPGhoomo</a><nav>'+link("/destinations/","Destinations")+" "+link("/guides/","Travel guides")+" "+link("/#ai","Ghoomo AI")+'</nav></header>'
-      '<main class="g9-wrap">'+body+'</main><footer class="g9-footer">MPGhoomo · Source-linked published catalog. Confirm travel conditions before visiting.</footer></body></html>')
+      '<header class="g9-header"><a class="g9-brand" href="/"><img src="/assets/mark.svg" width="38" height="38" alt="">MPGhoomo</a><nav>'+link("/destinations/","Destinations")+" "+link("/guides/","Travel guides")+" "+link("/#ai","Ghoomo AI")+" "+link("/travel-tips.html","Travel reading room")+'</nav></header>'
+      '<main class="g9-wrap">'+body+'</main><footer class="g9-footer"><div>MPGhoomo · Source-linked published catalog. Confirm travel conditions before visiting.</div>'+footer()+'</footer></body></html>')
 def cards(rows):
     return '<div class="g9-cards">'+''.join('<article>'+image(r["data"])+'<div><p class="g9-label">'+e(r["data"].get("district"))+'</p><h3>'+link("/destinations/"+quote(r["id"])+"/",r["data"]["title"])+'</h3><p>'+e(r["data"].get("description"))+'</p></div></article>' for r in rows)+'</div>'
 def image(d):
