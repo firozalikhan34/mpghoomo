@@ -1,6 +1,13 @@
 // Human-reviewed UI vocabulary; user-supplied text is never machine translated.
 export const translations = {
   "Explore": "घूमें",
+  "Submit Your Entry": "अपनी खोज भेजें",
+  "My submitted places": "मेरे भेजे गए स्थल",
+  "Use current location": "वर्तमान स्थान का उपयोग करें",
+  "Pending verification": "सत्यापन बाकी है",
+  "Your contact details": "आपकी संपर्क जानकारी",
+  "Published": "प्रकाशित",
+  "Not approved": "स्वीकृत नहीं",
   "Ghoomo AI": "घूमो एआई",
   "Nearby": "आसपास",
   "Near me": "मेरे पास",

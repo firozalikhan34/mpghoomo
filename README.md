@@ -98,3 +98,7 @@ Booking calendar, direct-merchant hosted payment links, local ad invoices, Hindi
 
 ## V11.1 — Trust pages and AdSense readiness
 14 static and production policy/reading pages, private support inbox, terms acceptance, navigation/sitemap and Google verification hooks. See [review and launch guide](docs/v11.1-adsense-readiness.md). Actual Google approval, operator details and certified consent setup remain required.
+
+
+## V11.5 — Submit Your Entry
+Travelers can submit visited places with photos and coordinates, track moderation and see approved entries published. Admin verifies the private contribution before publishing. See [deployment and review workflow](docs/v11.5-place-entries.md).

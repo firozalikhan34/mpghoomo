@@ -78,5 +78,33 @@ try{
  assert.match(await sirali.locator(".d-nearbar strong").innerText(),/Harda/);
  await local.close();
 
+ // Real contribution flow via the public homepage, auth return, GPS, photo upload and admin review.
+ const contributor=await browser.newContext({viewport:{width:390,height:844},geolocation:{latitude:22.15156,longitude:77.06253,accuracy:25},permissions:["geolocation"]});
+ const cp=await contributor.newPage();
+ await cp.goto(base+"/");await cp.locator(".mp-entry-cta").waitFor();
+ await cp.locator(".mp-entry-button").click();await cp.locator(".entry-signin").waitFor();
+ await cp.locator('a[href="#register/traveler/entry"]').click();await cp.locator("#l-auth").waitFor();
+ for(const [k,v] of Object.entries({name:"Browser contributor",email:"entry-browser@example.test",password:"Browser-entry-password-123"}))await cp.locator('#l-auth [name="'+k+'"]').fill(v);
+ await cp.locator('#l-auth [name="policy_version"]').check();await cp.locator('#l-auth button[type="submit"]').click();await cp.locator("#l-place-entry").waitFor();
+ const form=cp.locator("#l-place-entry");
+ for(const [k,v] of Object.entries({title:"Browser community discovery",hindi:"स्थानीय स्थल",city:"Sirali",location:"Public access near village",description:"A scenic local public viewpoint discovered during a personal visit.",visited_on:"2025-01-01",contact_phone:"9876543210",public_credit:"Browser explorer",source:"https://example.org/community-place"}))await form.locator('[name="'+k+'"]').fill(v);
+ await form.locator('[name="district"]').selectOption("Harda");await form.locator('[name="category"]').selectOption("Nature");
+ await form.locator("[data-entry-gps]").click();await form.locator("[data-entry-location]").filter({hasText:"GPS accuracy"}).waitFor();
+ assert.equal(await form.locator('[name="latitude"]').inputValue(),"22.151560");
+ const photo=await cp.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=420;canvas.height=300;const ctx=canvas.getContext("2d");ctx.fillStyle="#335533";ctx.fillRect(0,0,420,300);return canvas.toDataURL("image/jpeg").split(",")[1];});
+ await form.locator('[name="photos"]').setInputFiles({name:"test-place.jpg",mimeType:"image/jpeg",buffer:Buffer.from(photo,"base64")});await form.locator(".entry-thumbs img").waitFor();
+ for(const k of ["firsthand","rights","privacy"])await form.locator('[name="'+k+'"]').check();
+ await form.locator('button[type="submit"]').click();
+ const submitted=cp.locator(".entry-status-card").filter({hasText:"Browser community discovery"});await submitted.waitFor();assert.match(await submitted.innerText(),/Pending verification/);
+ const sid=(await submitted.locator("small").innerText()).split("Reference: ")[1];
+ await page.goto(base+"/admin/#suggestions");await page.locator('a[href="#suggestions/'+sid+'"]').click();await page.locator("#entry-review").waitFor();
+ assert.match(await page.locator(".entry-private").innerText(),/entry-browser@example.test/);await page.locator(".entry-review-photos img").waitFor();
+ await page.locator('#entry-review [name="verified"]').check();await page.locator('#entry-review [name="note"]').fill("Browser verification passed.");
+ page.once("dialog",d=>d.accept());await page.locator('#entry-review button[value="published"]').click();
+ await page.locator("#notice").filter({hasText:"Destination and photographs published"}).waitFor();
+ await cp.reload();await cp.locator(".entry-status-card").filter({hasText:"Browser community discovery"}).locator("a").waitFor();
+ const actual=await cp.request.get(base+"/api/v1/public/destinations/entry-"+sid);assert.equal(actual.status(),200);const publicData=(await actual.json()).data;assert.equal(publicData.city,"Sirali");assert.equal(publicData.credit,"Browser explorer");assert.ok(!JSON.stringify(publicData).includes("entry-browser@example.test"));
+ await cp.goto(base+"/#place/entry-"+sid);await cp.locator(".v4-root").waitFor();assert.match(await cp.locator(".v4-root").innerText(),/Browser community discovery/);
+ await contributor.close();
  console.log("Production browser smoke passed: public homepage, detail, guest visit, admin authentication, draft creation, review/publish, dynamic SEO and refreshed homepage.");
 }finally{await browser.close();}

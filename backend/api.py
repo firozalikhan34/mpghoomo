@@ -175,6 +175,12 @@ class Suggestion(Base):
     status: Mapped[str] = mapped_column(String(16))
     note: Mapped[str] = mapped_column(Text)
     created: Mapped[int] = mapped_column(Integer)
+class SuggestionDetails(Base):
+    __tablename__ = "destination_suggestion_details"
+    suggestion_id: Mapped[str] = mapped_column(ForeignKey("destination_suggestions.id",ondelete="CASCADE"),primary_key=True)
+    details: Mapped[dict] = mapped_column(JSON)
+    published_id: Mapped[str | None] = mapped_column(String(80),nullable=True)
+    decided_at: Mapped[int | None] = mapped_column(Integer,nullable=True)
 class Inquiry(Base):
     __tablename__ = "inquiries"
     id: Mapped[str] = mapped_column(String(32),primary_key=True)
@@ -342,7 +348,7 @@ FIELDS = {
     "knowledge": {"title", "destinationId", "category", "description", "source", "checked"},
 }
 for _fields in FIELDS.values(): _fields.update({"title_hi","description_hi"})
-FIELDS["destinations"].update({"headline_hi","coordinate_source","coordinate_scope","visit_tip"})
+FIELDS["destinations"].update({"headline_hi","coordinate_source","coordinate_scope","visit_tip","city","location"})
 for _kind in ("destinations","gallery","attractions"):
     FIELDS[_kind].update({"photo_source","photo_license_url","photo_note","photo_title"})
 REQUIRED = {
@@ -842,18 +848,23 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         d["source"]=https(d["source"])
         r=Suggestion(id=uid(),author_id=u.id,**d,status="review",note="",created=now());db.add(r);db.commit()
         return {"id":r.id,"status":r.status}
-    def suggestion_json(r):
-        return {"id":r.id,"title":r.title,"district":r.district,"location":r.location,"description":r.description,"source":r.source,"status":r.status,"note":r.note,"created":r.created}
+    def suggestion_json(r,db):
+        details=db.get(SuggestionDetails,r.id)
+        return {"id":r.id,"title":r.title,"district":r.district,"location":r.location,"description":r.description,"source":r.source,"status":r.status,"note":r.note,"created":r.created,"entry":bool(details),"published_id":details.published_id if details else None}
     @app.get(P+"/suggestions")
     def my_suggestions(u:Account=Depends(actor),db:Session=Depends(db_dep)):
-        return [suggestion_json(r) for r in db.scalars(select(Suggestion).where(Suggestion.author_id==u.id).order_by(Suggestion.created.desc()).limit(100))]
+        return [suggestion_json(r,db) for r in db.scalars(select(Suggestion).where(Suggestion.author_id==u.id).order_by(Suggestion.created.desc()).limit(100))]
     @app.get(P+"/admin/suggestions")
-    def suggestions(u:Account=Depends(admin),db:Session=Depends(db_dep)):
-        return [suggestion_json(r) for r in db.scalars(select(Suggestion).order_by(Suggestion.created.desc()).limit(200))]
+    def suggestions(status:str="all",offset:int=0,limit:int=100,u:Account=Depends(admin),db:Session=Depends(db_dep)):
+        if status not in {"all","review","published","rejected","accepted"}: fail(422,"Invalid entry status")
+        q=select(Suggestion)
+        if status!="all": q=q.where(Suggestion.status==status)
+        return [suggestion_json(r,db) for r in db.scalars(q.order_by(Suggestion.created.desc(),Suggestion.id).offset(max(0,offset)).limit(min(max(1,limit),100)))]
     @app.put(P+"/admin/suggestions/{id}")
     def suggestion_decision(id:str,x:SuggestionDecision,u:Account=Depends(admin),db:Session=Depends(db_dep)):
         r=db.get(Suggestion,id)
         if not r: fail(404,"Suggestion not found")
+        if db.get(SuggestionDetails,id): fail(409,"Review this full entry using the entry review form")
         if x.status not in {"accepted","rejected"} or not x.note.strip(): fail(422,"Decision and note required")
         r.status=x.status;r.note=x.note.strip();admin_event(db,u,id,"suggestion-"+x.status,r.note);notify(db,r.author_id,"Place suggestion","Your suggestion was "+r.status,"/live/#suggest");db.commit()
         return {"ok":True}
@@ -996,7 +1007,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         db.commit(); return {"accepted":True}
     @app.get(P+"/admin/metrics")
     def metrics(u:Account=Depends(admin),db:Session=Depends(db_dep)):
-        return {"pending_reviews":db.scalar(select(func.count()).select_from(Review).where(Review.status=="review")),"suspended_accounts":db.scalar(select(func.count()).select_from(AccountState).where(AccountState.suspended.is_(True))),"accounts":db.scalar(select(func.count()).select_from(Account).where(Account.role!="admin")),
+        return {"pending_entries":db.scalar(select(func.count()).select_from(Suggestion).where(Suggestion.status=="review")),"pending_reviews":db.scalar(select(func.count()).select_from(Review).where(Review.status=="review")),"suspended_accounts":db.scalar(select(func.count()).select_from(AccountState).where(AccountState.suspended.is_(True))),"accounts":db.scalar(select(func.count()).select_from(Account).where(Account.role!="admin")),
                 "referred_registrations":db.scalar(select(func.count()).select_from(Account).where(Account.referred_by.is_not(None))),
                 "published_records":db.scalar(select(func.count()).select_from(Record).where(Record.published.is_not(None))),
                 "events":[{"key":m.key,"count":m.count} for m in db.scalars(select(Metric).order_by(Metric.key.desc()).limit(200))]}
@@ -1019,6 +1030,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if db.scalar(select(Order.id).where(((Order.buyer_id==u.id)|(Order.seller_id==u.id)),Order.kind=="booking",Order.status=="paid").limit(1)): fail(409,"Complete or refund paid bookings before account deletion")
         for r in db.scalars(select(Record).where(Record.owner_id==u.id).with_for_update()):
             r.published=None;r.published_media_id=None;r.published_destination_id=None;r.draft={"title":"Deleted account listing"};r.status="archived";r.review_note="Account deleted";r.version+=1;r.updated=now()
+        db.execute(delete(SuggestionDetails).where(SuggestionDetails.suggestion_id.in_(select(Suggestion.id).where(Suggestion.author_id==u.id))))
         for model,col in [(LoginSession,LoginSession.account_id),(MailToken,MailToken.account_id),(VerifiedPhone,VerifiedPhone.account_id),(Journey,Journey.account_id),(CreatorFollow,CreatorFollow.account_id),(Review,Review.author_id),(Suggestion,Suggestion.author_id),(Notice,Notice.account_id)]:
             db.execute(delete(model).where(col==u.id))
         db.execute(delete(Inquiry).where((Inquiry.sender_id==u.id)|(Inquiry.recipient_id==u.id)))
@@ -1035,6 +1047,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         db.add(DeletedAccount(account_id=u.id,created=now()))
         db.execute(update(Notice).where(Notice.account_id==u.id).values(read=True))
         db.commit();response.delete_cookie(COOKIE,path="/");return {"ok":True,"retained":"Pseudonymized transaction and audit records; external provider data and backups follow their retention policies"}
+    from .entries import install as install_entries
+    install_entries(app,P,db_dep,actor,admin,throttle,ip,admin_event)
     from .commerce import install
     install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,origin,admin_event)
     return app

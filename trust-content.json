@@ -154,6 +154,10 @@
           "Published destinations, business and creator listings and approved reviews may be public. Opt-in public contact details are published; private verified numbers are not automatically listed. Private inquiries, support messages and financial records are restricted to authorized participants or administrators as appropriate."
         ],
         [
+          "Community place submissions",
+          "When you choose Submit Your Entry, we receive your submitted place coordinates, address, visit date, description, photographs, consent and private contact name, email and mobile number. Location access is optional: only the coordinates you explicitly submit as a tourist place are saved. Photos are resized and re-encoded to remove embedded metadata. Editors may contact you to verify the submission. Only approved public place information, selected photos and your chosen public photo credit are published. The contact details and pending photos are restricted to the authorized contributor or staff; rejected or unselected photos are removed unless already referenced elsewhere. Your private entry details are removed on account deletion. Approved editorial listings and permitted photos may remain; you can contact us to request correction or removal."
+        ],
+        [
           "Google advertising and third-party data",
           "When AdSense is enabled, third-party vendors, including Google, may use cookies, web beacons, IP addresses and other identifiers to deliver and measure advertising. Google and its partners may personalize ads based on visits to this and other websites. Other approved ad technology vendors may process data; the configured consent platform provides the applicable vendor list and choices. Manage personalized advertising through Google My Ad Center or the industry opt-out site below. Google ads remain off in the preview and until production activation and required consent controls are configured."
         ],
@@ -218,6 +222,10 @@
         [
           "Account and contributor duties",
           "Provide accurate information and protect credentials. Do not impersonate, spam, manipulate reviews, publish harmful material or infringe rights. Businesses must maintain accurate prices, location, stock and public contact details. Obtain media rights before uploading. We may moderate, reject, suspend or remove misleading content."
+        ],
+        [
+          "Submit Your Entry",
+          "Only submit real places you personally visited and that can be described for lawful public tourism. Do not disclose private addresses, sensitive locations, restricted access routes, identity documents, or photographs you lack permission to share. By submitting the entry, you confirm your information is accurate to the best of your knowledge and grant MPGhoomo non-exclusive permission to edit and publish the place information and display, resize and publish the selected photographs on the platform with your chosen credit. Copyright stays with the rights holder. Editors may correct, reject or archive entries; approval is not a guarantee of access or safety. No payment or reward is promised. Approved editorial content can remain after account deletion; contact us for correction or removal."
         ],
         [
           "Reservations and payment",

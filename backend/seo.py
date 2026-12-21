@@ -30,6 +30,8 @@ def directory(origin,rows,category=None):
 def destination(origin,r,children):
     d=r["data"]; title=d["title"]; path="/destinations/"+quote(r["id"])+"/"
     body='<section class="g9-guide-hero"><div><p class="g9-label">'+e(d.get("district"))+'</p><p lang="hi">'+e(d.get("hindi"))+'</p><h1>'+e(title)+'</h1><p>'+e(d.get("description"))+'</p>'+link("/#place/"+r["id"],"Open interactive destination")+' · '+safe_link(d.get("source"),"Source")+'</div>'+image(d)+'</section>'
+    if d.get("city") or d.get("location"):
+        body+='<section class="g9-panel"><h2>Where to find this place</h2><p>'+e(d.get("city"))+' · '+e(d.get("district"))+'</p><p>'+e(d.get("location"))+'</p></section>'
     if d.get("visit_tip") or d.get("coordinate_source"):
         body+='<section class="g9-panel"><h2>Planning your visit</h2><p>'+e(d.get("visit_tip"))+'</p><p>'+e(d.get("coordinate_scope"))+' · '+safe_link(d.get("coordinate_source"),"Location reference")+'</p></section>'
     for kind,label in [("attractions","Things to see"),("gallery","Photo gallery"),("businesses","Local businesses"),("reels","Creator stories")]:

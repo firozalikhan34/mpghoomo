@@ -572,3 +572,94 @@ def test_district_photo_import_preserves_catalog(instance):
     assert c.get(result["image"]).headers["content-type"]=="image/jpeg"
     html=c.get("/destinations/makdai/").text
     assert photo["source"] in html and photo["license_url"] in html
+
+
+def entry_payload(title="Community waterfall"):
+    import base64
+    imgs=[]
+    for color in ("#336644","#bb8844"):
+        b=io.BytesIO();Image.new("RGB",(420,300),color).save(b,"JPEG");imgs.append(base64.b64encode(b.getvalue()).decode())
+    return {"place":{"title":title,"hindi":"स्थानीय जलप्रपात","city":"Sirali","district":"Harda","category":"Nature","location":"Public village approach","latitude":22.15,"longitude":77.06,
+        "description":"A scenic public viewpoint visited by the local contributor.","visit_tip":"Check local access before travel.","source":"https://example.org/place"},
+        "visited_on":"2025-01-01","contact_name":"Private test contact","contact_email":"private-entry@example.test","contact_phone":"9876543210","public_credit":"Local explorer","firsthand":True,"rights":True,"privacy":True,"photos":imgs}
+
+def test_full_place_entry_review_and_publication(instance):
+    from backend.api import SuggestionDetails,Media,Record
+    app,c=instance;login_admin(c)
+    payload=entry_payload()
+    with client(app) as guest,client(app) as traveler,client(app) as other:
+        assert guest.post(P+"/entries",json=payload).status_code==401
+        reg(traveler,"traveler","entry-author@example.test")
+        reg(other,"traveler","entry-other@example.test")
+        assert traveler.post(P+"/entries",json={**payload,"rights":False}).status_code==422
+        assert traveler.post(P+"/entries",json={**payload,"photos":["not a valid photograph"]}).status_code==422
+        s=traveler.post(P+"/entries",json=payload)
+        assert s.status_code==201,s.text
+        id=s.json()["id"];rid="entry-"+id
+        assert traveler.get(P+"/suggestions").json()[0]["entry"] is True
+        assert other.get(P+"/suggestions").json()==[]
+        assert traveler.get(P+"/admin/entries/"+id).status_code==403
+        assert traveler.put(P+"/admin/entries/"+id,json={"status":"rejected","note":"Test"}).status_code==403
+        detail=c.get(P+"/admin/entries/"+id).json()
+        assert detail["contact_email"]==payload["contact_email"]
+        assert detail["contact_phone"]=="+919876543210"
+        assert detail["place"]["city"]=="Sirali"
+        assert len(detail["photos"])==2
+        cover,unused=detail["photos"]
+        assert guest.get(cover["url"]).status_code!=200
+        assert other.get(cover["url"]).status_code!=200
+        assert traveler.get(cover["url"]).status_code==200
+        assert c.get(cover["url"]).status_code==200
+        assert guest.get(P+"/public/destinations/"+rid).status_code==404
+        assert guest.get(P+"/catalog").json()["records"]==[]
+        assert c.get(P+"/admin/metrics").json()["pending_entries"]==1
+        assert c.get(P+"/admin/suggestions?status=review").json()[0]["id"]==id
+        assert c.put(P+"/admin/suggestions/"+id,json={"status":"accepted","note":"Legacy attempt"}).status_code==409
+        decision={"status":"published","note":"Reviewed location, photo and public access.","place":payload["place"],"photo_ids":[cover["id"]],"cover_id":cover["id"],"verified":True}
+        assert c.put(P+"/admin/entries/"+id,json={**decision,"verified":False}).status_code==422
+        assert c.put(P+"/admin/entries/"+id,json={**decision,"cover_id":unused["id"]}).status_code==422
+        assert c.put(P+"/admin/entries/"+id,json={**decision,"place":{**payload["place"],"description":"Contact "+payload["contact_email"]+" for private information."}}).status_code==422
+        result=c.put(P+"/admin/entries/"+id,json=decision)
+        assert result.status_code==200,result.text
+        assert result.json()["destination_id"]==rid
+        assert c.put(P+"/admin/entries/"+id,json=decision).status_code==409
+        assert c.get(P+"/admin/metrics").json()["pending_entries"]==0
+        assert c.get(P+"/admin/suggestions?status=review").json()==[]
+        public=guest.get(P+"/catalog").json()["records"]
+        assert len(public)==2
+        d=next(r["data"] for r in public if r["kind"]=="destinations")
+        assert d["city"]=="Sirali" and d["image"]==cover["url"] and d["credit"]=="Local explorer"
+        assert payload["contact_email"] not in str(public) and payload["contact_name"] not in str(public) and payload["contact_phone"] not in str(public)
+        assert guest.get(cover["url"]).headers["content-type"]=="image/jpeg"
+        assert guest.get(unused["url"]).status_code==404
+        assert rid in guest.get("/sitemap.xml").text
+        assert "Community waterfall" in guest.get("/destinations/"+rid+"/").text
+        assert traveler.get(P+"/suggestions").json()[0]["published_id"]==rid
+        assert traveler.get(P+"/notifications").json()["unread"]>=1
+        assert traveler.post(P+"/entries",json=payload).status_code==409
+        second=traveler.post(P+"/entries",json=entry_payload("Another public viewpoint"))
+        assert second.status_code==201,second.text
+        sid=second.json()["id"]
+        rejected_photos=c.get(P+"/admin/entries/"+sid).json()["photos"]
+        assert c.put(P+"/admin/entries/"+sid,json={"status":"rejected","note":"Unable to verify this location."}).status_code==200
+        assert all(c.get(ph["url"]).status_code==404 for ph in rejected_photos)
+        assert traveler.post(P+"/auth/delete-account",json={"password":PW,"confirmation":"DELETE"}).status_code==200
+        with app.state.factory() as db:
+            assert db.get(SuggestionDetails,id) is None
+            assert db.get(SuggestionDetails,sid) is None
+            assert db.get(Media,cover["id"]) is not None
+            assert db.get(Record,rid).published is not None
+        assert guest.get(cover["url"]).status_code==200
+
+def test_entry_input_and_district_master():
+    import json
+    from pathlib import Path
+    from backend.entries import DISTRICTS,place_data,PlaceInput,image_bytes
+    from fastapi import HTTPException
+    root=Path(__file__).resolve().parents[2]
+    field=next(x for x in (root/"entry-fields.mjs").read_text().splitlines() if x.startswith("export const districts="))
+    assert set(json.loads(field.split("=",1)[1].rstrip(";")))==DISTRICTS and len(DISTRICTS)==55
+    data=entry_payload()["place"]
+    for bad in [{**data,"district":"Not a district"},{**data,"latitude":0},{**data,"longitude":float("nan")},{**data,"source":"http://example.org"}]:
+        with pytest.raises(HTTPException): place_data(PlaceInput(**bad))
+    assert len(image_bytes(entry_payload()["photos"][0]))>0
