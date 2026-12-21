@@ -44,3 +44,7 @@ UI before backend. Keep the creator scope provisional until approved. Preserve f
 
 ## Public discovery V2
 The root now opens the public, ungated tourism homepage. Hash routes: #explore, #nearby, #top, #hidden, #heritage, #reels, #place/<id>, #saved, #business, #traveler. Creator UI remains available at #register, #login, #dashboard and #profile. Search, category filters, approximate nearby ordering and local saved places are frontend-only. The optional visitor invite appears after 18 seconds once per browser session; no location request is made until a user clicks. Business and visitor registration are UI previews. Photos and videos are sourced and credited; live media availability depends on providers. Run `node --test tests/*.test.mjs`.
+
+
+## V3 — Ghoomo Dil Se
+A redesigned public homepage: arched photo collage, original MP-inspired nature/weaving artwork, interactive Ghoomo Compass with mood-based location-aware recommendations and share links, distinct non-repeating editorial destination collections, hidden-gem postcards, terracotta heritage gallery and creator-film strip. Search results display when requested; existing registration, nearby, saved places and creator UI remain intact. Compass is a rule-based concept preview, not a connected AI service. Media is still sourced from the original catalog. Run `node --test tests/*.test.mjs`.
