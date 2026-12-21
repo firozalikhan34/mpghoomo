@@ -347,6 +347,11 @@ export function language(){try{return globalThis.localStorage?.getItem("mpghoomo
 export function t(value){const s=String(value??"");if(language()!=="hi")return s;const trim=s.trim();return Object.hasOwn(translations,trim)?s.replace(trim,translations[trim]):s;}
 export function localize(d){if(language()!=="hi"||!d)return d;return {...d,title:d.title_hi||d.hindi||d.title,description:d.description_hi||d.description,headline:d.headline_hi||d.headline};}
 const touched=new WeakSet();
+export function refreshLanguage(root){
+ if(typeof document==="undefined"||!root)return;
+ document.documentElement.lang=language();
+ translate(root);
+}
 function translate(root){
  if(language()!=="hi")return;
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
@@ -356,7 +361,7 @@ function translate(root){
 export function installLanguage(root){
  if(typeof document==="undefined"||!root||touched.has(root))return;
  touched.add(root);document.documentElement.lang=language();
- function apply(){translate(root);let host=root.querySelector(".d-header .d-nav-actions,.l-header nav,.top-right,.d-header,header");if(!host)host=root;if(host.querySelector(".mp-language-toggle"))return;
+ function apply(){translate(root);let host=root.querySelector(".d-header .d-nav-actions,.l-header nav,.top-right,.d-header,header");if(!host)return;if(host.querySelector(".mp-language-toggle"))return;
  const b=document.createElement("button");b.type="button";b.className="mp-language-toggle";b.dataset.noTranslate="true";b.textContent=language()==="hi"?"English":"हिंदी";b.setAttribute("aria-label","Switch language / भाषा बदलें");
  b.addEventListener("click",()=>{try{localStorage.setItem("mpghoomo.language",language()==="hi"?"en":"hi");location.reload();}catch{}});host.append(b);}
  let queued=false;const observer=new MutationObserver(()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;apply();});}});observer.observe(root,{childList:true,subtree:true,characterData:true});apply();

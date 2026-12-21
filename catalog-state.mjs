@@ -4,7 +4,7 @@ import {places,videos} from "./places.mjs";
 import {directoryGroup} from "./business-types.mjs";
 import {request} from "./live/client.mjs";
 export let liveCatalog=false,site={},account=null;
-let records=[],journeys=new Map(),pending=new Set(),loadSequence=0;
+let records=[],journeys=new Map(),pending=new Set(),loadSequence=0,loading=null;
 export const recordsOf=(kind,id)=>records.filter(r=>r.kind===kind&&(!id||r.data.destinationId===id));
 const text=v=>typeof v==="string"?v:"";
 const safe=v=>typeof v==="string"&&(/^[hH][tT][tT][pP][sS]:\/\/[^\s<>"']+$/.test(v)||/^\/api\/v1\/media\/[a-f0-9]{32}$/.test(v))?v:"";
@@ -19,7 +19,20 @@ export function project(snapshot){
  return {destinations,reels,rows,settings:snapshot.settings};
 }
 export function applyCatalog(snapshot){const p=project(snapshot);places.splice(0,places.length,...p.destinations);videos.splice(0,videos.length,...p.reels);records=p.rows.map(r=>({...r,data:localize(r.data)}));site=p.settings;liveCatalog=true;}
-export async function loadCatalog(){const seq=++loadSequence;const snapshot=await request("/catalog");let u=null,j=[];try{u=await request("/auth/me");j=await request("/journey");}catch(e){u=null;if(e.status!==401&&e.status!==403)throw e;}if(seq!==loadSequence)return;applyCatalog(snapshot);account=u;journeys=new Map(j.map(x=>[x.destination_id,x]));}
+export async function loadCatalog({force=false}={}){
+ if(loading)return loading;
+ if(liveCatalog&&!force)return;
+ const seq=++loadSequence;
+ const userPromise=request("/auth/me").then(async u=>({u,j:await request("/journey")})).catch(e=>({u:null,j:[],error:e}));
+ loading=(async()=>{
+  const snapshot=await request("/catalog");
+  const {u,j,error}=await userPromise;
+  if(error&&error.status!==401&&error.status!==403)console.warn("Account journey unavailable",error.message);
+  if(seq!==loadSequence)return;
+  applyCatalog(snapshot);account=u;journeys=new Map(j.map(x=>[x.destination_id,x]));
+ })();
+ try{return await loading;}finally{loading=null;}
+}
 export function cloudEntry(id){return journeys.get(id)||{destination_id:id,saved:false,visited:false};}
 export const cloudSaved=()=>[...journeys.values()].filter(x=>x.saved).map(x=>x.destination_id);
 export const cloudVisited=()=>[...journeys.values()].filter(x=>x.visited).map(x=>x.destination_id);

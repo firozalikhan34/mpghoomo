@@ -1,5 +1,5 @@
-import {installLanguage} from "./i18n.mjs";
-import {loadCatalog} from "./catalog-state.mjs";
+import {installLanguage,refreshLanguage} from "./i18n.mjs";
+import {loadCatalog,liveCatalog} from "./catalog-state.mjs";
 import {LIVE_MODE,liveRoute} from "./live-mode.mjs";
 import {loadWorkspace,saveWorkspace,freshWorkspace,clearWorkspace} from "./creator-store.mjs";
 import {renderStudioOverview,renderPortfolio,renderContent,renderCreatorCollabs,initCreatorStudio} from "./creator.mjs";
@@ -87,17 +87,22 @@ function renderCreatorWorkspace(route){const w=creatorWorkspace(),body=route==="
 let renderEpoch=0;
 async function render(){const ticket=++renderEpoch;
   if(LIVE_MODE){const live=liveRoute(location.hash);if(live){const next=new URL("./live/",location.href);const via=new URLSearchParams(location.search).get("via");if(via)next.searchParams.set("via",via);const place=new URLSearchParams(location.hash.split("?")[1]||"").get("place");if(place)next.searchParams.set("place",place);next.hash=live;location.replace(next.href);return;}}
+  if(LIVE_MODE&&!liveCatalog){
+   try{await loadCatalog();}catch(e){if(ticket===renderEpoch){app.innerHTML='<main class="mp-startup"><img src="./assets/mark.svg" width="60" height="60" alt=""><h1>Discovery temporarily unavailable</h1><p>The live catalog could not be loaded.</p><button type="button" data-retry>Try again</button><a href="./destinations/">Read destination guides</a></main>';app.querySelector("[data-retry]").onclick=()=>render();app.removeAttribute("aria-busy");}return;}
+   if(ticket!==renderEpoch)return;
+  }
   cleanupPublic();
-  if(LIVE_MODE){app.innerHTML='<main class="d-shell" style="padding:40px"><h1>MPGhoomo</h1><p>Loading published destinations…</p></main>';try{await loadCatalog();}catch(e){if(ticket===renderEpoch)app.innerHTML='<main class="d-shell" style="padding:40px"><h1>Discovery temporarily unavailable</h1><p>The live catalog could not be loaded. Please reload the page.</p><a href="./live/#login">Sign in</a></main>';return;}if(ticket!==renderEpoch)return;}
-  if(isPublicRoute(location.hash)){renderPublic(app,location.hash);return;}
+  if(isPublicRoute(location.hash)){renderPublic(app,location.hash);refreshLanguage(app);app.removeAttribute("aria-busy");return;}
   const route=normalizeRoute(location.hash,signedIn);
   const wanted="#"+route;
   if(location.hash!==wanted)history.replaceState(null,"",wanted);
   document.title=(route==="dashboard"?"Studio overview":route==="profile"?"Creator profile":route==="portfolio"?"Public portfolio":route==="content"?"Content studio":route==="collaborations"?"Creator connect":route==="login"?"Sign in":"Join the creators")+" · MPGhoomo";
   if(route==="dashboard")renderDashboard();else if(route==="profile")renderProfile();else if(["portfolio","content","collaborations"].includes(route))renderCreatorWorkspace(route);else if(route==="login")renderLogin();else renderRegister();
+  refreshLanguage(app);app.removeAttribute("aria-busy");
 }
 installLanguage(app);
 window.addEventListener("hashchange",()=>{if(location.hash!=="#register")step=0;render();window.scrollTo(0,0);});
 render();
+window.addEventListener("pageshow",e=>{if(LIVE_MODE&&e.persisted)loadCatalog({force:true}).then(render).catch(()=>{});});
 
 if(LIVE_MODE&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("./sw.js").catch(()=>{});

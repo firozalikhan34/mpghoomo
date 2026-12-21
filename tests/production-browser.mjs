@@ -3,12 +3,43 @@ import assert from "node:assert/strict";
 const base=process.env.BROWSER_BASE_URL||"http://127.0.0.1:8765";
 const browser=await chromium.launch({headless:true});
 try{
- const page=await browser.newPage({viewport:{width:1365,height:900}});
+ const context=await browser.newContext({viewport:{width:1365,height:900},geolocation:{latitude:22.7196,longitude:75.8577},permissions:["geolocation"]});
+ const page=await context.newPage();
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
  for(const path of ["/app.mjs","/discovery.mjs","/admin/entry.mjs","/live/client.mjs"]){const r=await page.request.get(base+path);assert.equal(r.status(),200,path);assert.match(r.headers()["content-type"],/^(application|text)\/javascript\b/,path);assert.equal(r.headers()["x-content-type-options"],"nosniff",path);}
  const empty=await browser.newPage();await empty.route("**/api/v1/catalog",async route=>{const response=await route.fetch();const data=await response.json();await route.fulfill({response,json:{...data,records:[]}});});await empty.goto(base+"/");await empty.locator(".mp-empty-hero").waitFor();assert.equal(await empty.locator(".mp-tile").count(),0);assert.equal(await empty.locator(".mp-reading-room").count(),1);await empty.close();
- await page.goto(base+"/");await page.locator(".mp-hero").waitFor();assert.match(await page.locator(".d-hero-label").innerText(),/Test heritage village/);assert.equal(await page.locator(".mp-tile").filter({hasText:"Kalakund"}).count(),0);
- await page.goto(base+"/#place/browser-place");await page.locator(".v4-root").waitFor();assert.match(await page.locator("#v4-attractions").innerText(),/Test attraction/);
+ let catalogs=0;let auths=0;
+ page.on("request",r=>{if(r.url().endsWith("/api/v1/catalog"))catalogs++;if(r.url().endsWith("/api/v1/auth/me"))auths++;});
+ await page.route("**/api/v1/catalog",async route=>{await new Promise(r=>setTimeout(r,500));await route.continue();});
+ await page.goto(base+"/",{waitUntil:"domcontentloaded"});
+ assert.equal(await page.locator("#app .g9-guide").count(),0,"SEO fallback must not render with JS enabled");
+ await page.locator(".mp-hero").waitFor();
+ await page.locator(".d-nearbar strong").filter({hasText:"Your location"}).waitFor();
+ assert.ok(await page.locator("#d-near-results .d-card").count()>0,"Automatic GPS recommendations");
+ assert.equal(await page.locator("#mp-map,.mp-map-grid").count(),0,"Coordinate map removed");
+ assert.equal(await page.locator(".mp-reading-card").count(),4);
+ for(const width of [1365,768,390]){
+  await page.setViewportSize({width,height:900});
+  const checks=await page.evaluate(()=>{
+   const pass=document.querySelector(".g9-growth-entry"),reading=document.querySelector(".mp-reading-room");
+   return {pass:parseFloat(getComputedStyle(pass).paddingLeft),read:parseFloat(getComputedStyle(reading).paddingLeft),width:document.documentElement.scrollWidth,view:document.documentElement.clientWidth};
+  });
+  assert.ok(checks.pass>=20&&checks.read>=17,"Banner padding at "+width);
+  assert.ok(checks.width<=checks.view+2,"Page horizontal overflow: "+JSON.stringify(checks));
+ }
+ await page.setViewportSize({width:1365,height:900});
+ await page.locator("#d-city").selectOption("Bhopal");assert.match(await page.locator(".d-nearbar strong").innerText(),/Bhopal/);
+ assert.match(await page.locator(".d-hero-label").innerText(),/Test heritage village/);assert.equal(await page.locator(".mp-tile").filter({hasText:"Kalakund"}).count(),0);
+ const requestsBefore={catalogs,auths};
+ await page.evaluate(()=>{location.hash="#place/browser-place";});
+ await page.locator(".v4-root").waitFor();
+ assert.deepEqual({catalogs,auths},requestsBefore,"Internal navigation must not refetch the catalog or session");assert.match(await page.locator("#v4-attractions").innerText(),/Test attraction/);
+ await page.evaluate(()=>{location.hash="#home";});
+ await page.locator(".mp-hero").waitFor();
+ assert.match(await page.locator(".d-nearbar strong").innerText(),/Bhopal/);
+ await page.evaluate(()=>{location.hash="#place/browser-place";});
+ await page.locator(".v4-root").waitFor();
+ assert.deepEqual({catalogs,auths},requestsBefore);
  await page.locator("[data-v4-visited]").click();await page.locator("[data-v4-visited][aria-pressed=true]").waitFor();
  await page.goto(base+"/admin/");await page.locator("#l-auth").waitFor();await page.locator('input[name="email"]').fill("admin@example.test");await page.locator('input[name="password"]').fill("Browser-test-password-123");await page.locator('#l-auth button[type="submit"]').click();
  await page.locator(".admin-shell").waitFor();await page.locator('a[href="#destinations/new"]').first().click();await page.locator("#record").waitFor();
@@ -23,5 +54,12 @@ try{
  await page.goto(base+"/cookies.html");await page.locator("[data-disable-ads]").click();assert.equal(await page.evaluate(()=>localStorage.getItem("mpghoomo.google.ads")),"no");
  await page.goto(base+"/admin/#support");await page.locator("td").filter({hasText:"Browser smoke support message."}).waitFor();
  assert.deepEqual(errors,[]);
+ // Permission denial is an ordinary fallback, not a blocker for browsing.
+ const blocked=await browser.newPage();
+ await blocked.addInitScript(()=>{Object.defineProperty(navigator,"geolocation",{value:{getCurrentPosition(_ok,error){error({code:1});}}});Object.defineProperty(navigator,"permissions",{value:{query:async()=>({state:"denied"})}});});
+ await blocked.goto(base+"/");await blocked.locator(".mp-hero").waitFor();
+ await blocked.locator("#d-location-status").filter({hasText:"Location access is blocked"}).waitFor();
+ await blocked.locator("#d-city").selectOption("Indore");assert.ok(await blocked.locator("#d-near-results .d-card").count()>0);
+ await blocked.close();
  console.log("Production browser smoke passed: public homepage, detail, guest visit, admin authentication, draft creation, review/publish, dynamic SEO and refreshed homepage.");
 }finally{await browser.close();}

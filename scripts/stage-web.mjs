@@ -16,8 +16,25 @@ await replace("index.html",old,site.href);
 await replace("live-mode.mjs","LIVE_MODE=false","LIVE_MODE=true");
 await mkdir(join(out,"scripts"),{recursive:true});await cp(join(root,"scripts/build-seo.mjs"),join(out,"scripts/build-seo.mjs"));
 // Production SEO pages are served from the published database by FastAPI.
-const hp=join(out,"index.html");await writeFile(hp,(await readFile(hp,"utf8")).replace(/<!-- g9-fallback:start -->[\s\S]*?<!-- g9-fallback:end -->/,'<main class="g9-guide g9-wrap" id="main"><h1>Explore Madhya Pradesh</h1><p>Loading the interactive MPGhoomo explorer. If it does not load, check JavaScript support or use the links below.</p><a href="/destinations/">Destinations</a> · <a href="/guides/">Travel guides</a> · <a href="/travel-tips.html">Travel reading room</a><nav><a href="/about.html">About us</a> · <a href="/contact.html">Contact us</a> · <a href="/privacy.html">Privacy policy</a> · <a href="/terms.html">Terms and conditions</a> · <a href="/disclaimer.html">Disclaimer</a> · <a href="/cookies.html">Cookie choices</a> · <a href="/refund-policy.html">Refund policy</a> · <a href="/editorial-policy.html">Editorial &amp; copyright</a> · <a href="/faq.html">FAQ</a> · <a href="/travel-tips.html">Travel reading room</a></nav></main>'));
+const hp=join(out,"index.html");await writeFile(hp,(await readFile(hp,"utf8")).replace(/<!-- g9-fallback:start -->[\s\S]*?<!-- g9-fallback:end -->/,'<main class="g9-guide g9-wrap" id="main"><h1>Explore Madhya Pradesh</h1><p>Discover our published destination guides, practical travel articles and local experiences. Enable JavaScript for the interactive explorer.</p><a href="/destinations/">Destinations</a> · <a href="/guides/">Travel guides</a> · <a href="/travel-tips.html">Travel reading room</a><nav><a href="/about.html">About us</a> · <a href="/contact.html">Contact us</a> · <a href="/privacy.html">Privacy policy</a> · <a href="/terms.html">Terms and conditions</a> · <a href="/disclaimer.html">Disclaimer</a> · <a href="/cookies.html">Cookie choices</a> · <a href="/refund-policy.html">Refund policy</a> · <a href="/editorial-policy.html">Editorial &amp; copyright</a> · <a href="/faq.html">FAQ</a> · <a href="/travel-tips.html">Travel reading room</a></nav></main>'));
 const publisher=process.env.ADSENSE_PUBLISHER||"";if(publisher){if(!/^pub-\d{16}$/.test(publisher))throw Error("Invalid AdSense publisher ID");await writeFile(hp,(await readFile(hp,"utf8")).replace("</head>",'<meta name="google-adsense-account" content="ca-'+publisher+'"></head>'));}
 const verification=process.env.GOOGLE_SITE_VERIFICATION||"";if(verification){if(!/^[A-Za-z0-9_-]{15,200}$/.test(verification))throw Error("Invalid Search Console verification token");await writeFile(hp,(await readFile(hp,"utf8")).replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>'));}
 await writeFile(join(out,"robots.txt"),"User-agent: *\nDisallow: /admin/\nDisallow: /live/\nDisallow: /api/\nSitemap: "+site.href+"sitemap.xml\n");
 console.log("Public release staged: "+out);
+
+// Preload the staged static module graph in parallel instead of discovering it sequentially.
+const seen=new Set();
+async function graph(rel){
+ if(seen.has(rel))return;
+ seen.add(rel);
+ const source=await readFile(join(out,rel),"utf8");
+ const specs=[...source.matchAll(/^\s*(?:import\s+(?:[^;\n]*?\s+from\s+)?|export\s+[^;\n]*?\s+from\s+)["'](\.[^"']+\.mjs)["']/gm)].map(m=>m[1]);
+ for(const spec of specs){
+  const path=resolve(out,dirname(rel),spec);
+  if(!path.startsWith(out+"/"))throw Error("Module outside release");
+  await graph(path.slice(out.length+1));
+ }
+}
+await graph("app.mjs");
+const hints=[...seen].filter(rel=>rel!=="app.mjs").map(rel=>'<link rel="modulepreload" href="./'+rel+'">').join("\n");
+await writeFile(hp,(await readFile(hp,"utf8")).replace("</head>",hints+"\n</head>"));
