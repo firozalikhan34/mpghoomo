@@ -40,3 +40,7 @@ Manual browser QA: registration (required fields, back/continue, review), sample
 ## Project decisions
 
 UI before backend. Keep the creator scope provisional until approved. Preserve free access and community-first growth. Do not add paid workflows or other modules without explicit direction. Demo profile data is session storage only; never use real credentials in this preview.
+
+
+## Public discovery V2
+The root now opens the public, ungated tourism homepage. Hash routes: #explore, #nearby, #top, #hidden, #heritage, #reels, #place/<id>, #saved, #business, #traveler. Creator UI remains available at #register, #login, #dashboard and #profile. Search, category filters, approximate nearby ordering and local saved places are frontend-only. The optional visitor invite appears after 18 seconds once per browser session; no location request is made until a user clicks. Business and visitor registration are UI previews. Photos and videos are sourced and credited; live media availability depends on providers. Run `node --test tests/*.test.mjs`.
