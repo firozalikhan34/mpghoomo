@@ -90,6 +90,7 @@ try{
  await blocked.close();
  const local=await browser.newContext({viewport:{width:390,height:844},geolocation:{latitude:22.15156,longitude:77.06253,accuracy:40},permissions:["geolocation"]});
  const sirali=await local.newPage();
+ await sirali.emulateMedia({reducedMotion:"reduce"});
  const raw=JSON.parse(readFileSync(new URL("../backend/district_catalog.json",import.meta.url),"utf8"));
  const districtRecords=Object.entries(raw.records).flatMap(([kind,rows])=>rows.map(({id,...data})=>({id,kind,data,inquiry_enabled:false})));
  await sirali.route("**/api/v1/catalog",async route=>{const response=await route.fetch();const data=await response.json();await route.fulfill({response,json:{...data,records:[...data.records,...districtRecords]}});});
@@ -99,6 +100,15 @@ try{
  assert.match(nearText,/Makdai/);assert.match(nearText,/Charuwa/);assert.match(nearText,/Handia/);
  assert.ok(!nearText.includes("Test heritage village"),"Distant catalog destinations do not leak into nearby");
  assert.equal(await sirali.locator("#d-district").count(),0);
+ assert.equal(await sirali.locator("#d-search-results .d-card").count(),8);
+ const opening=await sirali.locator("#mp-hero-link").getAttribute("href");
+ const initialPicks=await sirali.locator("#d-search-results .d-card-body").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href")));
+ assert.equal(new Set(initialPicks).size,8);
+ await sirali.evaluate(()=>{location.hash="#explore";});
+ await sirali.locator("#d-explore-query").waitFor();
+ assert.deepEqual(await sirali.locator("#d-search-results .d-card-body").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),initialPicks,"Internal navigation keeps the visit's selection");
+ await sirali.reload();await sirali.locator("#mp-hero-link").waitFor();
+ assert.notEqual(await sirali.locator("#mp-hero-link").getAttribute("href"),opening,"Reload rotates the opening destination");
  assert.equal(await sirali.locator("#d-search-results .d-card").count(),8);
  await sirali.locator("#d-show-all").click();
  assert.ok(await sirali.locator("#d-search-results .d-card").count()>8);
