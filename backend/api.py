@@ -342,7 +342,7 @@ FIELDS = {
     "knowledge": {"title", "destinationId", "category", "description", "source", "checked"},
 }
 for _fields in FIELDS.values(): _fields.update({"title_hi","description_hi"})
-FIELDS["destinations"].add("headline_hi")
+FIELDS["destinations"].update({"headline_hi","coordinate_source","coordinate_scope","visit_tip"})
 REQUIRED = {
     "destinations": {"title", "hindi", "district", "category", "latitude", "longitude", "description"},
     "attractions": {"title", "destinationId", "category"},
@@ -365,8 +365,8 @@ def validate_data(kind, data, db, actor=None, publish=False):
         elif k in ("featured", "hidden"):
             if not isinstance(v, bool): fail(422, "Boolean required")
         else:
-            v = clean(v, 2000 if k in {"description","description_hi"} else 800 if k in ("source", "image","website","portfolio") else 300)
-            if k in ("source", "image","website","portfolio"): v = https(v)
+            v = clean(v, 2000 if k in {"description","description_hi"} else 800 if k in ("source", "image","website","portfolio","coordinate_source","visit_tip") else 300)
+            if k in ("source", "image","website","portfolio","coordinate_source"): v = https(v)
             if k=="public_contact" and v and not re.fullmatch(r"\+91[6-9]\d{9}",v): fail(422,"Public contact must be an opt-in Indian mobile number in +91 format")
         out[k] = v
     if any(k not in out or out[k] == "" for k in REQUIRED[kind]): fail(422, "Complete required fields")

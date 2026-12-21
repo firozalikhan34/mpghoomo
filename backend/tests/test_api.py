@@ -467,3 +467,39 @@ def test_publish_untouched_starter_catalog(instance):
     data=c.get(P+"/catalog").json()
     assert len(data["records"])==99
     assert sum(r["kind"]=="destinations" for r in data["records"])==12
+
+
+def test_district_catalog_release(instance):
+    from backend.district_catalog import catalog,import_catalog,validate_manifest
+    from backend.starter_publish import source_rows,starter_fields,publish_starter
+    from backend.api import Record,Audit
+    from sqlalchemy import select,func
+    app,c=instance
+    raw=validate_manifest(catalog())
+    assert len(raw["records"]["destinations"])==54
+    assert len(raw["records"]["attractions"])==89
+    assert len(raw["records"]["knowledge"])==54
+    with app.state.factory() as db:
+        actor=db.scalar(select(Account).where(Account.role=="admin"))
+        for kind,rows in source_rows().items():
+            for row in rows:
+                db.add(Record(id=row["id"],kind=kind,owner_id=None,status="draft",version=1,draft=starter_fields(kind,row),published=None,updated=now(),review_note="Imported starter"))
+        db.commit()
+        publish_starter(db,actor,commit=True,show=lambda _:None)
+        existing=dict(db.get(Record,"maheshwar").published)
+        counts,_=import_catalog(db,actor,show=lambda _:None)
+        assert sum(counts.values())==197
+        assert db.get(Record,"makdai") is None
+        counts,_=import_catalog(db,actor,commit=True,show=lambda _:None)
+        assert counts=={"destinations":54,"attractions":89,"knowledge":54}
+        assert db.get(Record,"maheshwar").published==existing
+        assert db.get(Record,"makdai").published["coordinate_source"].startswith("https://")
+        assert db.get(Record,"makdai-site-1").published_destination_id=="makdai"
+        assert not db.get(Record,"makdai").published.get("image")
+        assert import_catalog(db,actor,commit=True,show=lambda _:None)[0]=={}
+    rows=c.get(P+"/catalog").json()["records"]
+    destinations=[r for r in rows if r["kind"]=="destinations"]
+    assert len(destinations)==66 and {r["data"]["district"] for r in destinations}==set(raw["districts"])
+    assert "Makdai" in c.get("/destinations/makdai/").text
+    assert "Location reference" in c.get("/destinations/makdai/").text
+    assert "/destinations/makdai/" in c.get("/sitemap.xml").text

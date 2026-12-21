@@ -30,6 +30,9 @@ def directory(origin,rows,category=None):
 def destination(origin,r,children):
     d=r["data"]; title=d["title"]; path="/destinations/"+quote(r["id"])+"/"
     body='<section class="g9-guide-hero"><div><p class="g9-label">'+e(d.get("district"))+'</p><p lang="hi">'+e(d.get("hindi"))+'</p><h1>'+e(title)+'</h1><p>'+e(d.get("description"))+'</p>'+link("/#place/"+r["id"],"Open interactive destination")+' · '+safe_link(d.get("source"),"Source")+'</div>'+image(d)+'</section>'
+    if d.get("visit_tip") or d.get("coordinate_source"):
+        body+='<section class="g9-panel"><h2>Planning your visit</h2><p>'+e(d.get("visit_tip"))+'</p><p>'+e(d.get("coordinate_scope"))+' · '+safe_link(d.get("coordinate_source"),"Location reference")+'</p></section>'
     for kind,label in [("attractions","Things to see"),("gallery","Photo gallery"),("businesses","Local businesses"),("reels","Creator stories")]:
+        if not any(x["kind"]==kind for x in children): continue
         body+='<section class="g9-panel"><h2>'+label+'</h2><div class="g9-cards">'+''.join('<article>'+image(x["data"])+'<div><h3>'+e(x["data"].get("title"))+'</h3><p>'+e(x["data"].get("description"))+'</p>'+safe_link(x["data"].get("source"),"Original source")+'</div></article>' for x in children if x["kind"]==kind)+'</div></section>'
     return guide(origin,path,title+" travel guide",d.get("description",""),body,{"@context":"https://schema.org","@type":"TouristDestination","name":title,"description":d.get("description"),"url":origin+path})

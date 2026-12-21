@@ -1,5 +1,6 @@
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 const base=process.env.BROWSER_BASE_URL||"http://127.0.0.1:8765";
 const browser=await chromium.launch({headless:true});
 try{
@@ -61,5 +62,21 @@ try{
  await blocked.locator("#d-location-status").filter({hasText:"Location access is blocked"}).waitFor();
  await blocked.locator("#d-city").selectOption("Indore");assert.ok(await blocked.locator("#d-near-results .d-card").count()>0);
  await blocked.close();
+ const local=await browser.newContext({viewport:{width:390,height:844},geolocation:{latitude:22.15156,longitude:77.06253,accuracy:40},permissions:["geolocation"]});
+ const sirali=await local.newPage();
+ const raw=JSON.parse(readFileSync(new URL("../backend/district_catalog.json",import.meta.url),"utf8"));
+ const districtRecords=Object.entries(raw.records).flatMap(([kind,rows])=>rows.map(({id,...data})=>({id,kind,data,inquiry_enabled:false})));
+ await sirali.route("**/api/v1/catalog",async route=>{const response=await route.fetch();const data=await response.json();await route.fulfill({response,json:{...data,records:[...data.records,...districtRecords]}});});
+ await sirali.goto(base+"/");
+ await sirali.locator(".d-nearbar strong").filter({hasText:"near Sirali"}).waitFor();
+ const nearText=await sirali.locator("#d-near-results").innerText();
+ assert.match(nearText,/Makdai/);assert.match(nearText,/Charuwa/);assert.match(nearText,/Handia/);
+ assert.ok(!nearText.includes("Test heritage village"),"Distant catalog destinations do not leak into nearby");
+ await sirali.locator("#d-district").selectOption("Harda");
+ assert.equal(await sirali.locator("#d-search-results .d-card").count(),5);
+ await sirali.locator("#d-city").selectOption("Harda");
+ assert.match(await sirali.locator(".d-nearbar strong").innerText(),/Harda/);
+ await local.close();
+
  console.log("Production browser smoke passed: public homepage, detail, guest visit, admin authentication, draft creation, review/publish, dynamic SEO and refreshed homepage.");
 }finally{await browser.close();}
