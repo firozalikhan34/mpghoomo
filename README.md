@@ -48,3 +48,7 @@ The root now opens the public, ungated tourism homepage. Hash routes: #explore, 
 
 ## V3 — Ghoomo Dil Se
 A redesigned public homepage: arched photo collage, original MP-inspired nature/weaving artwork, interactive Ghoomo Compass with mood-based location-aware recommendations and share links, distinct non-repeating editorial destination collections, hidden-gem postcards, terracotta heritage gallery and creator-film strip. Search results display when requested; existing registration, nearby, saved places and creator UI remain intact. Compass is a rule-based concept preview, not a connected AI service. Media is still sourced from the original catalog. Run `node --test tests/*.test.mjs`.
+
+
+## V4 — Destination Journal
+All 12 catalog destinations have a data-driven detail experience, mobile-friendly sticky section navigation, original MP-inspired passport visuals, attraction checklists and visited/saved places, source-linked local business directory with categories, facility verification statuses, creator videos, route/source links and nearby destinations. The business link prefills the selected destination. Ten starter business/craft listings come from public MP Tourism pages; they are external listings, not MPGhoomo members or live availability. The Ghoomo Guide is a bilingual keyword-based catalog preview, with explicit unknown-data responses. All personal journey data is local to the device. No backend or paid features. Run `node --test tests/*.test.mjs`.
