@@ -87,6 +87,10 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
     def transition(db,r,state):
         if r.status==state:return
         r.status=state;r.updated=now()
+        if r.kind=="local_ad":
+            from .sponsorship import sync_campaign
+            sync_campaign(db,r,state,active)
+            state=r.status
         for aid in {r.buyer_id,r.seller_id}-{None}:
             notify(db,aid,"Order update",r.title+" · "+state.replace("_"," "),"/live/#orders")
     def sync(db,r,result):
@@ -200,6 +204,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
     def order_action(id:str,x:Action,u=Depends(actor),db=Depends(db_dep)):
         throttle(db,"order-action:"+u.id,60,3600)
         r=lock_order(db,id,u);a=x.action
+        if r.kind=="local_ad" and r.method!="online":fail(422,"Contact sponsorship support for manual payment changes")
         if u.id==r.seller_id: require_business_phone(db,u)
         if a=="pay":
             if u.id!=r.buyer_id or r.method!="online" or r.status!="payment_pending": fail(409,"Payment is not available")
@@ -234,6 +239,8 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
         db.commit();return jsonrow(r,u)
     def reconcile(db):
         ids=list(db.scalars(select(Order.id).where(Order.method=="online",Order.status.in_({"payment_pending","refund_required","payment_review","cancel_requested"})).order_by(Order.updated).limit(100)))
+        from .api import LocalSponsorship
+        ids+=list(db.scalars(select(Order.id).join(LocalSponsorship,LocalSponsorship.order_id==Order.id).where(Order.kind=="local_ad",Order.method=="online",Order.status=="paid",LocalSponsorship.ends>now(),Order.updated<now()-3600).order_by(Order.updated).limit(20)))
         db.rollback();done=0
         for id in ids:
             try:

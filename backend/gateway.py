@@ -53,7 +53,7 @@ def ensure(scope,row,origin,create=False):
     if row.provider_id: return call(scope,"payment_links/"+row.provider_id)
     existing=find(scope,row.id)
     if existing or not create: return existing
-    return call(scope,"payment_links","POST",{"amount":row.amount,"currency":"INR","reference_id":row.id,"accept_partial":False,"description":"MPGhoomo "+("booking" if row.kind=="booking" else "advertising invoice")+" "+row.id,"expire_by":row.expires,"notify":{"sms":False,"email":False},"reminder_enable":False,"callback_url":origin+"/live/","callback_method":"get"})
+    return call(scope,"payment_links","POST",{"amount":row.amount,"currency":"INR","reference_id":row.id,"accept_partial":False,"description":"MPGhoomo "+("booking" if row.kind=="booking" else "advertising invoice")+" "+row.id,"expire_by":row.expires,"notify":{"sms":False,"email":False},"reminder_enable":False,"callback_url":origin+"/live/"+("?local_sponsorship="+row.record_id if row.kind=="local_ad" else ""),"callback_method":"get"})
 
 def verify(row,result):
     if not isinstance(result,dict) or result.get("reference_id")!=row.id or result.get("amount")!=row.amount or result.get("currency")!="INR": raise HTTPException(409,"Payment reference or amount mismatch")

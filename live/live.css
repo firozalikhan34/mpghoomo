@@ -119,3 +119,17 @@ footer nav{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}footer na
 @media(max-width:700px){.pb-profile{gap:15px}.pb-heading{align-items:center}.pb-heading h1{font-size:32px}.pb-location{font-size:12px}.pb-share{padding:8px 10px}.pb-hero{grid-template-columns:minmax(0,1fr);gap:12px}.pb-gallery{height:clamp(200px,62vw,330px);border-radius:10px}.pb-contact-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.pb-contact,.pb-section{padding:15px}.pb-enquiry{grid-template-columns:1fr;gap:12px}.pb-enquiry .l-btn{width:100%}.pb-items{gap:9px}.pb-item-body{padding:11px}.pb-item h3{font-size:15px}.pb-item-bottom strong{font-size:19px}.pb-item-ask{font-size:11px}.pb-breadcrumb{font-size:11px}.pb-owner-bar{font-size:11px}}
 @media(max-width:430px){.pb-items{grid-template-columns:1fr}.pb-heading h1{font-size:30px}.pb-gallery-2,.pb-gallery-3{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.pb-all-photos{right:8px;bottom:8px;padding:8px}.pb-section-head>span{font-size:11px}.pb-lightbox{padding:9px}.pb-lightbox-stage{gap:4px}}
 @media(prefers-reduced-motion:reduce){.pb-image img{transition:none}}
+
+/* Local sponsorship uses the business workspace's native design system. */
+.l-sponsor-home .l-panel{min-width:0}.l-sponsor-target{background:#efe4ca;border-radius:8px;padding:13px;margin-bottom:12px}
+.l-sponsor-packages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.l-sponsor-package{display:grid!important;grid-template-columns:auto 1fr;gap:7px;border:1px solid #d5c8aa;border-radius:10px;padding:15px;background:#fffcf4;cursor:pointer;align-items:center}
+.l-sponsor-package:has(input:checked){border:2px solid #25523e;background:#e9eddc;padding:14px}
+.l-sponsor-package input{width:auto!important;min-height:0!important}.l-sponsor-package>span{grid-column:1/-1;font-size:26px;color:#244c39;font-weight:750}.l-sponsor-package small{grid-column:1/-1;color:#647368;font-size:11px}
+.l-sponsor-help{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.l-sponsor-campaign{border:1px solid #dbd0b9;border-radius:9px;padding:14px;margin:12px 0}
+.l-sponsor-campaign-head{display:flex;justify-content:space-between;gap:9px;flex-wrap:wrap}.l-sponsor-campaign-head h3{margin:0;font-size:18px}.l-sponsor-campaign-head p{font-size:12px}
+.l-sponsor-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.l-sponsor-stats>div{background:#f1ebdc;border-radius:6px;padding:11px}.l-sponsor-stats strong,.l-sponsor-stats small{display:block}.l-sponsor-stats strong{font-size:21px}.l-sponsor-stats small{font-size:11px}
+.mp-local-sponsored{display:inline-block;background:#f3e5c9;color:#704c25;border:1px solid #caa76d;padding:4px 8px;border-radius:5px;font-size:11px;font-weight:700}
+.l-card[data-sponsor-ticket]{border-color:#caa76d}.mp-sponsor-contact{display:flex;gap:10px;margin-top:8px}.mp-sponsor-contact a{font-size:12px;color:#24513f;font-weight:700}
+@media(max-width:620px){.l-sponsor-packages{grid-template-columns:1fr}.l-sponsor-package{grid-template-columns:auto 1fr auto}.l-sponsor-package>span{grid-column:auto;font-size:22px}.l-sponsor-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}

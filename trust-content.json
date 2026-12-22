@@ -139,7 +139,7 @@
         ],
         [
           "Information we process",
-          "Hosting infrastructure may process IP addresses, request details and device information. Browser location permission is requested for nearby discovery; coordinates are used to calculate nearby places. Guest saved places, passport, language, city, invite and preview preferences may be stored locally. Production registration collects name, password hash, session and referral information. Business accounts use a private login mobile number and optional email; other accounts use email. Business SMS verification records a verified mobile and Firebase UID. The login number is not published unless the owner separately supplies it as a public business contact. Submitted listings, images, reviews, follows, suggestions, inquiries, bookings and payment references are stored. Private support requests contain email, topic and message. Standard business registration does not collect identity documents."
+          "Hosting infrastructure may process IP addresses, request details and device information. Browser location permission is requested for nearby discovery; coordinates are used to calculate nearby places. Guest saved places, passport, language, city, invite and preview preferences may be stored locally. Production registration collects name, password hash, session and referral information. Business accounts use a private login mobile number and optional email; other accounts use email. Business SMS verification records a verified mobile and Firebase UID. The login number is not published unless the owner separately supplies it as a public business contact. Submitted listings, images, reviews, follows, suggestions, inquiries, bookings, local sponsorship orders and payment references are stored. Consenting visitors may contribute aggregate sponsored-card impressions and profile, call or WhatsApp click counts. These are not unique visitors or confirmed transactions; local sponsorships are selected by the linked destination, not personal profiling. Private support requests contain email, topic and message. Standard business registration does not collect identity documents."
         ],
         [
           "Why we use information",
@@ -237,7 +237,7 @@
         ],
         [
           "Content and advertising",
-          "Third-party materials remain subject to their rights. Sponsored placements are labeled and do not imply endorsement or guaranteed results. Do not click advertising to support the site or generate artificial traffic."
+          "Third-party materials remain subject to their rights. Sponsored placements are labeled and do not imply endorsement or guaranteed results. Paid local sponsorships use the published business and its linked destination only. Packages run for 15, 30 or 180 days after verified or manually recorded payment, or after a prior paid period ends. Placement rotates with other eligible businesses. No automatic renewal or free trial. Suspension, unpublishing or changing the linked destination can stop delivery; contact support for resolution. Do not click advertising to support the site or generate artificial traffic."
         ],
         [
           "Availability and complaints",
@@ -383,7 +383,7 @@
         ],
         [
           "Advertising invoices",
-          "Campaign duration, placement and amount must be agreed before payment. Payment does not guarantee impressions or sales. Billed campaigns require paid status and editorial approval; refund-requested campaigns stop displaying."
+          "Campaign duration, placement and amount must be agreed before payment. Payment does not guarantee impressions or sales. Billed banner campaigns require paid status and editorial approval; local sponsorships require an approved, published business and verified online payment or administrator-recorded manual payment. Refund-requested online campaigns stop displaying. For cash, UPI or bank transfer arranged through support, contact MPGhoomo with the receipt reference to request review or a refund. Applicable rights remain intact."
         ],
         [
           "Support",

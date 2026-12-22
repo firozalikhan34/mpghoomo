@@ -115,6 +115,23 @@ class Order(Base):
     expires: Mapped[int]=mapped_column(Integer)
     created: Mapped[int]=mapped_column(Integer)
     updated: Mapped[int]=mapped_column(Integer)
+class LocalSponsorship(Base):
+    __tablename__="local_sponsorships"
+    order_id: Mapped[str]=mapped_column(ForeignKey("commerce_orders.id"),primary_key=True)
+    record_id: Mapped[str]=mapped_column(ForeignKey("content_records.id"),index=True)
+    destination_id: Mapped[str]=mapped_column(ForeignKey("content_records.id"),index=True)
+    request_id: Mapped[str]=mapped_column(String(80))
+    days: Mapped[int]=mapped_column(Integer)
+    starts: Mapped[int]=mapped_column(Integer)
+    ends: Mapped[int]=mapped_column(Integer,index=True)
+    suspended: Mapped[bool]=mapped_column(Boolean,default=False)
+    released: Mapped[bool]=mapped_column(Boolean,default=False)
+    manual_reference: Mapped[str|None]=mapped_column(String(70),unique=True,nullable=True)
+    note: Mapped[str]=mapped_column(Text)
+    impressions: Mapped[int]=mapped_column(Integer,default=0)
+    profile_clicks: Mapped[int]=mapped_column(Integer,default=0)
+    call_clicks: Mapped[int]=mapped_column(Integer,default=0)
+    whatsapp_clicks: Mapped[int]=mapped_column(Integer,default=0)
 class OrderDay(Base):
     __tablename__="commerce_days"
     order_id: Mapped[str]=mapped_column(ForeignKey("commerce_orders.id"),primary_key=True)
@@ -1204,7 +1221,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r=db.get(Record,id)
         if not r or r.kind!="destinations" or r.published is None: fail(404,"Destination not found")
         rows=db.scalars(select(Record).where(Record.published_destination_id==id,Record.published.is_not(None),Record.kind!="ads"))
-        return seo.destination(origin,public(r,db),[public(x,db) for x in rows])
+        from .sponsorship import rank_guide_children
+        return seo.destination(origin,public(r,db),rank_guide_children(db,id,[public(x,db) for x in rows],active))
     categories={"nature":"Nature","heritage":"Heritage","spiritual":"Spiritual","hidden-gems":"Hidden gems"}
     @app.api_route("/guides/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_guides(db:Session=Depends(db_dep)):
@@ -1333,6 +1351,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     install_entries(app,P,db_dep,actor,admin,throttle,ip,admin_event,start_session,safe_user,token_mail)
     from .commerce import install
     install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,origin,admin_event)
+    from .sponsorship import install as install_sponsorship
+    install_sponsorship(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret)
     return app
 
 app = create_app()

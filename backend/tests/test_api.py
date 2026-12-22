@@ -1056,3 +1056,111 @@ def test_legacy_business_login_link_and_verified_phone_migration(instance,monkey
         new_id=response.json()["id"]
         assert other.post(P+"/auth/login",json={"email":"optional@example.test","password":PW}).json()["id"]==new_id
         assert other.post(P+"/auth/login",json={"mobile":"9444444444","password":PW}).json()["id"]==new_id
+
+def test_local_sponsorship_manual_receipts_capacity_rotation_eligibility(instance,monkeypatch):
+    from backend.api import LocalSponsorship
+    from backend import gateway
+    app,c=instance;login_admin(c)
+    monkeypatch.setattr(gateway,"credentials",lambda scope:None)
+    d=publish(c,dest(c,"Choral test"));other_dest=publish(c,dest(c,"Mandu test"))
+    with client(app) as b,client(app) as stranger,client(app) as guest:
+        reg(b,"business","sponsor-owner@example.test",destination=d["id"],token="test-phone-111111111")
+        reg(stranger,"business","sponsor-other@example.test",destination=d["id"],token="test-phone-222222222")
+        r=b.get(P+"/records").json()[0];r=decision(b,r,"submit");r=decision(c,r,"approve")
+        other=stranger.get(P+"/records").json()[0];other=decision(stranger,other,"submit");other=decision(c,other,"approve")
+        pub=P+"/public-sponsorships/"+d["id"]
+        assert guest.get(pub).json()==[]
+        settings={"prices":{"15d":9900,"30d":17900,"180d":79900},"capacity":6,"overrides":{d["id"]:1},"support_phone":"9876543210"}
+        assert b.put(P+"/admin/sponsorship-settings",json=settings).status_code==403
+        assert c.put(P+"/admin/sponsorship-settings",json=settings).status_code==200
+        mine=b.get(P+"/sponsorships").json()
+        assert mine["support_phone"]=="+919876543210" and not mine["online"]
+        assert mine["businesses"][0]["destination_id"]==d["id"]
+        raw={"record_id":r["id"],"package":"15d","expected_amount":9900,"request_id":uid()}
+        assert guest.post(P+"/sponsorships",json=raw).status_code==401
+        assert stranger.post(P+"/sponsorships",json=raw).status_code==403
+        assert b.post(P+"/sponsorships",json=raw).status_code==503
+        manual={**raw,"method":"upi","reference":"UPI-TEST-001","received":True}
+        assert b.post(P+"/admin/sponsorships",json=manual).status_code==403
+        assert c.post(P+"/admin/sponsorships",json={**manual,"received":False}).status_code==422
+        assert c.post(P+"/admin/sponsorships",json={**manual,"expected_amount":100}).status_code==409
+        result=c.post(P+"/admin/sponsorships",json=manual);assert result.status_code==201,result.text
+        campaign=result.json();cid=campaign["id"]
+        assert campaign["status"]=="active" and campaign["ends"]-campaign["starts"]==15*86400
+        assert c.post(P+"/admin/sponsorships",json=manual).json()["id"]==cid
+        assert c.post(P+"/admin/sponsorships",json={**manual,"request_id":uid()}).status_code==409
+        assert c.post(P+"/admin/sponsorships",json={**manual,"record_id":other["id"],"request_id":uid(),"reference":"UPI-TEST-002"}).status_code==409
+        assert guest.get(P+"/public-sponsorships/"+other_dest["id"]).json()==[]
+        shown=guest.get(pub).json();assert len(shown)==1 and shown[0]["business_id"]==r["id"]
+        assert set(shown[0])=={"business_id","ticket"}
+        assert "Sponsored" in guest.get("/destinations/"+d["id"]+"/").text
+        assert "Sponsored" not in guest.get("/destinations/"+other_dest["id"]+"/").text
+        ticket=shown[0]["ticket"]
+        assert guest.post(P+"/sponsorship-events",json={"ticket":ticket+"x","event":"impression"}).status_code==422
+        assert guest.post(P+"/sponsorship-events",json={"ticket":ticket,"event":"impression"}).status_code==202
+        assert guest.post(P+"/sponsorship-events",json={"ticket":ticket,"event":"impression"}).status_code==429
+        assert guest.post(P+"/sponsorship-events",json={"ticket":ticket,"event":"profile"}).status_code==202
+        owned=b.get(P+"/sponsorships").json()["campaigns"][0]
+        assert owned["impressions"]==1 and owned["profile_clicks"]==1 and "reference" not in owned
+        assert stranger.get(P+"/sponsorships").json()["campaigns"]==[]
+        assert c.get(P+"/admin/sponsorships").json()["gross_paid"]==9900
+        assert c.get(P+"/admin/sponsorships").json()["destination_summary"][0]["held"]==1
+        path=P+"/admin/sponsorships/"+cid
+        assert b.put(path,json={"action":"suspend","note":"Test moderation"}).status_code==403
+        assert c.put(path,json={"action":"suspend","note":"Test moderation"}).status_code==200
+        assert guest.get(pub).json()==[]
+        assert c.put(path,json={"action":"resume","note":"Checked business"}).status_code==200
+        assert len(guest.get(pub).json())==1
+        renewed=c.post(P+"/admin/sponsorships",json={**manual,"package":"30d","expected_amount":17900,"request_id":uid(),"reference":"CASH-TEST-003","method":"cash"})
+        assert renewed.status_code==201,renewed.text
+        renewal=renewed.json();assert renewal["status"]=="scheduled" and renewal["starts"]==campaign["ends"]
+        assert len(guest.get(pub).json())==1
+        with app.state.factory() as db:
+            row=db.get(LocalSponsorship,cid);row.starts=now()-15*86400-5;row.ends=now()-5
+            db.commit()
+        assert guest.get(pub).json()==[]
+        with app.state.factory() as db:
+            row=db.get(LocalSponsorship,renewal["id"]);row.starts=now()-1;row.ends=now()+30*86400
+            db.commit()
+        assert len(guest.get(pub).json())==1
+        r=decision(c,r,"archive","Test archive")
+        assert guest.get(pub).json()==[]
+
+def test_local_sponsorship_online_server_verified_activation(instance,monkeypatch):
+    from backend import gateway
+    app,c=instance;login_admin(c)
+    d=publish(c,dest(c,"Online sponsorship destination"))
+    with client(app) as b,client(app) as guest:
+        reg(b,"business","online-sponsor@example.test",destination=d["id"],token="test-phone-333333333")
+        r=b.get(P+"/records").json()[0];r=decision(b,r,"submit");r=decision(c,r,"approve")
+        monkeypatch.setattr(gateway,"credentials",lambda scope:("rzp_test_example","secret"))
+        state={"paid":False,"wrong":False,"refund":False}
+        def ensure(scope,row,origin,create=False):
+            assert scope=="platform" and row.kind=="local_ad"
+            return {"id":"plink_local123","reference_id":row.id,"amount":1 if state["wrong"] else row.amount,"currency":"INR","short_url":"https://rzp.io/i/local","status":"paid" if state["paid"] else "created","amount_paid":row.amount if state["paid"] else 0,"payments":[{"payment_id":"pay_local123","status":"captured","amount":row.amount}] if state["paid"] else []}
+        monkeypatch.setattr(gateway,"ensure",ensure)
+        monkeypatch.setattr(gateway,"refund_confirmed",lambda scope,row:state["refund"])
+        raw={"record_id":r["id"],"package":"180d","expected_amount":79900,"request_id":uid()}
+        result=b.post(P+"/sponsorships",json=raw);assert result.status_code==201,result.text
+        pending=result.json();oid=pending["id"];path=P+"/orders/"+oid+"/action";pub=P+"/public-sponsorships/"+d["id"]
+        assert pending["status"]=="payment_pending" and not pending["starts"]
+        assert b.post(P+"/sponsorships",json=raw).json()["id"]==oid
+        assert b.post(P+"/sponsorships",json={**raw,"request_id":uid()}).status_code==409
+        assert guest.get(pub).json()==[]
+        state["wrong"]=True
+        assert b.post(path,json={"action":"pay"}).status_code==409
+        assert guest.get(pub).json()==[]
+        state["wrong"]=False
+        assert b.post(path,json={"action":"pay"}).json()["payment_url"]=="https://rzp.io/i/local"
+        assert guest.get(pub).json()==[]
+        state["paid"]=True
+        assert b.post(path,json={"action":"refresh"}).json()["status"]=="paid"
+        current=b.get(P+"/sponsorships").json()["campaigns"][0]
+        assert current["status"]=="active" and current["ends"]-current["starts"]==180*86400
+        assert len(guest.get(pub).json())==1
+        assert b.post(path,json={"action":"refresh"}).json()["status"]=="paid"
+        assert b.get(P+"/sponsorships").json()["campaigns"][0]["starts"]==current["starts"]
+        assert b.post(path,json={"action":"cancel"}).json()["status"]=="refund_required"
+        assert guest.get(pub).json()==[]
+        state["refund"]=True
+        assert b.post(path,json={"action":"refresh"}).json()["status"]=="refunded"
