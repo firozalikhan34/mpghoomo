@@ -162,5 +162,34 @@ try{
  const actual=await cp.request.get(base+"/api/v1/public/destinations/entry-"+sid);assert.equal(actual.status(),200);const publicData=(await actual.json()).data;assert.equal(publicData.city,"Sirali");assert.equal(publicData.credit,"Browser explorer");assert.ok(!JSON.stringify(publicData).includes("entry-browser@example.test"));
  await cp.goto(base+"/#place/entry-"+sid);await cp.locator(".v4-root").waitFor();assert.match(await cp.locator(".v4-root").innerText(),/Browser community discovery/);
  await contributor.close();
+
+ // Local business owners can submit simple details and multiple photos in one action.
+ const biz=await browser.newContext({viewport:{width:390,height:844}});
+ const bp=await biz.newPage();await bp.goto(base+"/live/#register/business");
+ const signup=bp.locator("#l-business-register");await signup.waitFor();
+ for(const [k,v] of Object.entries({name:"Business tester",title:"Browser local hotel",location:"Main road",email:"browser-hotel@example.test",password:"Browser-business-password-123"}))await signup.locator('[name="'+k+'"]').fill(v);
+ await signup.locator('[name="category"]').selectOption("Hotel");await signup.locator('[name="destinationId"]').selectOption("browser-place");
+ await signup.locator('[name="policy_version"]').check();await signup.locator('button[type="submit"]').click();
+ await bp.locator(".l-business-card").filter({hasText:"Browser local hotel"}).waitFor();
+ await bp.locator(".l-business-card").filter({hasText:"Browser local hotel"}).locator('a[href^="#edit/"]').click();
+ const details=bp.locator("#l-business-details");await details.waitFor();
+ assert.equal(await bp.locator("#l-decision").count(),0);
+ assert.equal(await details.locator('[name="source"],[name="credit"],[name="license"],[name="image"]').count(),0);
+ await details.locator('[name="public_contact"]').fill("+91 98765 43210");
+ assert.equal(await details.locator('[name="public_contact"]').inputValue(),"9876543210");
+ await details.locator('[name="description"]').fill("Simple local hotel listing.");
+ const b64s=await bp.evaluate(()=>["#447744","#997744"].map(color=>{const canvas=document.createElement("canvas");canvas.width=320;canvas.height=240;const c=canvas.getContext("2d");c.fillStyle=color;c.fillRect(0,0,320,240);return canvas.toDataURL("image/jpeg").split(",")[1];}));
+ await details.locator("#l-business-photos").setInputFiles(b64s.map((x,i)=>({name:"room-"+i+".jpg",mimeType:"image/jpeg",buffer:Buffer.from(x,"base64")})));
+ await details.locator("[data-business-photo-status]").filter({hasText:"2 photos ready"}).waitFor();
+ assert.equal(await details.locator(".l-business-thumbs img").count(),2);
+ await details.locator('[name="photo_permission"]').check();
+ await details.locator('button[type="submit"]').click();
+ await bp.locator(".l-business-card .l-state").filter({hasText:"Pending approval"}).waitFor();
+ const br=(await (await bp.request.get(base+"/api/v1/records")).json())[0];
+ assert.equal(br.status,"review");assert.equal(br.data.mediaIds.length,2);assert.equal(br.data.public_contact,"+919876543210");
+ await page.goto(base+"/admin/#businesses/"+br.id);
+ await page.locator(".admin-business-photos img").first().waitFor();
+ assert.equal(await page.locator(".admin-business-photos img").count(),2);
+ await biz.close();
  console.log("Production browser smoke passed: public homepage, detail, guest visit, admin authentication, draft creation, review/publish, dynamic SEO and refreshed homepage.");
 }finally{await browser.close();}

@@ -744,3 +744,64 @@ def test_business_otp_optional_only_for_private_testing(instance,monkeypatch):
         r=decision(c,r,"approve")
         r=decision(c,r,"publish")
         assert other.get(P+"/public/businesses/"+r["id"]).status_code==200
+
+def test_simple_business_details_submission_and_photo_privacy(instance,monkeypatch):
+    app,c=instance;login_admin(c)
+    d=publish(c,dest(c))
+    monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","0")
+    with client(app) as b,client(app) as other,client(app) as guest:
+        reg(b,"business","simple-owner@example.test",destination=d["id"],token="")
+        reg(other,"business","other-owner@example.test",destination=d["id"],token="")
+        def upload(who,color):
+            buf=io.BytesIO();Image.new("RGB",(320,240),color).save(buf,"PNG")
+            res=who.post(P+"/media",content=buf.getvalue(),headers={"Content-Type":"image/png"})
+            assert res.status_code==201,res.text
+            return res.json()["id"]
+        photos=[upload(b,"red"),upload(b,"green"),upload(b,"blue")]
+        foreign=upload(other,"yellow")
+        r=b.get(P+"/records").json()[0]
+        payload={"version":r["version"],"title":"Hotel with photos","category":"Hotel","destinationId":d["id"],"location":"Main road","description":"Rooms and food","public_contact":"9876543210","hours":"24 hours","photo_ids":photos[:2],"photo_permission":True}
+        route=P+"/business-listings/"+r["id"]
+        assert other.put(route,json=payload).status_code==403
+        assert b.put(route,json={**payload,"photo_permission":False}).status_code==422
+        assert b.put(route,json={**payload,"photo_ids":[photos[0],foreign]}).status_code==422
+        assert b.put(route,json={**payload,"photo_ids":[photos[0],photos[0]]}).status_code==422
+        assert b.put(route,json={**payload,"public_contact":"+91 91 9876543210"}).status_code==422
+        saved=b.put(route,json=payload)
+        assert saved.status_code==200,saved.text
+        r=saved.json();assert r["status"]=="review" and not r["published"]
+        assert r["data"]["district"]=="Indore"
+        assert r["data"]["public_contact"]=="+919876543210"
+        assert r["data"]["mediaId"]==photos[0] and r["data"]["mediaIds"]==photos[:2]
+        assert r["data"]["credit"]=="Submitted by Hotel with photos"
+        assert b.put(route,json=payload).status_code==409
+        for mid in photos[:2]:
+            assert b.get(P+"/media/"+mid).status_code==200
+            assert c.get(P+"/media/"+mid).status_code==200
+            assert other.get(P+"/media/"+mid).status_code!=200
+            assert guest.get(P+"/media/"+mid).status_code!=200
+        assert c.post(P+"/records/"+r["id"]+"/decision",json={"version":r["version"],"action":"approve"}).status_code==403
+        verified=b.post(P+"/auth/verify-phone",json={"firebase_token":"test-phone-333333333"})
+        assert verified.status_code==200,verified.text
+        r=decision(c,r,"approve");r=decision(c,r,"publish")
+        public=guest.get(P+"/public/businesses/"+r["id"]).json()["data"]
+        assert public["image"]==P+"/media/"+photos[0]
+        assert public["mediaIds"]==photos[:2]
+        assert guest.get(P+"/media/"+photos[0]).status_code==200
+        assert guest.get(P+"/media/"+photos[1]).status_code==200
+        assert guest.get(P+"/media/"+photos[2]).status_code!=200
+        replacement={**payload,"version":r["version"],"public_contact":"+91 98765 43210","photo_ids":[photos[2],photos[0]]}
+        result=b.put(route,json=replacement)
+        assert result.status_code==200,result.text
+        r=result.json();assert r["status"]=="review" and r["published"]
+        assert guest.get(P+"/media/"+photos[1]).status_code==200
+        assert guest.get(P+"/media/"+photos[2]).status_code!=200
+        r=decision(c,r,"approve");r=decision(c,r,"publish")
+        assert guest.get(P+"/media/"+photos[2]).status_code==200
+        assert guest.get(P+"/media/"+photos[1]).status_code!=200
+        extra={k:v for k,v in replacement.items() if k!="version"}
+        extra.update(title="Another local business",photo_ids=[],photo_permission=False)
+        new=b.post(P+"/business-listings",json=extra)
+        assert new.status_code==201,new.text
+        assert new.json()["status"]=="review"
+        assert new.json()["data"]["public_contact"]=="+919876543210"

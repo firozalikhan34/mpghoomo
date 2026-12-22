@@ -18,7 +18,7 @@ from . import mailer, seo, legal
 from .mfa import verify_code
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (JSON, Boolean, ForeignKey, Integer, LargeBinary, String, Text,
-                        create_engine, select, func, update, delete, event)
+                        create_engine, select, func, update, delete, event, or_)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sessionmaker
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -38,6 +38,7 @@ ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$")
 EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 INVITE = re.compile(r"^[a-z0-9]{16,32}$")
 IMAGE_LIMIT = 3 * 1024 * 1024
+BUSINESS_PHOTO_LIMIT = 6
 Image.MAX_IMAGE_PIXELS = 12_000_000
 def uid(): return uuid.uuid4().hex
 def now(): return int(time.time())
@@ -329,6 +330,18 @@ class Draft(Input):
 class Edit(Input):
     version: int = Field(ge=1)
     data: dict
+class BusinessListing(Input):
+    version: int | None = Field(default=None,ge=1)
+    title: str = Field(min_length=1,max_length=160)
+    destinationId: str = Field(min_length=1,max_length=80)
+    category: str = Field(min_length=1,max_length=100)
+    location: str = Field(min_length=1,max_length=300)
+    description: str = Field(default="",max_length=2000)
+    public_contact: str = Field(default="",max_length=30)
+    hours: str = Field(default="",max_length=300)
+    website: str = Field(default="",max_length=800)
+    photo_ids: list[str] = Field(default_factory=list,max_length=BUSINESS_PHOTO_LIMIT)
+    photo_permission: bool = False
 class Decision(Input):
     version: int = Field(ge=1)
     action: str
@@ -344,7 +357,7 @@ FIELDS = {
     "destinations": {"title", "hindi", "district", "category", "latitude", "longitude", "description", "headline", "tags", "featured", "hidden", "source", "image", "credit", "license", "mediaId"},
     "attractions": {"title", "destinationId", "category", "description", "source", "image", "credit", "license", "mediaId"},
     "gallery": {"title", "destinationId", "category", "image", "credit", "license", "location", "source", "description", "mediaId"},
-    "businesses": {"title", "destinationId", "district", "location", "category", "description", "source", "image", "credit", "license", "mediaId", "offers", "hours", "public_contact", "website"},
+    "businesses": {"title", "destinationId", "district", "location", "category", "description", "source", "image", "credit", "license", "mediaId", "mediaIds", "offers", "hours", "public_contact", "website"},
     "creators": {"title", "district", "category", "description", "source", "image", "credit", "license", "mediaId", "languages", "portfolio", "public_contact"},
     "reels": {"title", "destinationId", "creator", "category", "source", "description"},
     "ads": {"title", "advertiser", "destinationId", "category", "image", "credit", "license", "source", "start", "end", "description", "mediaId"},
@@ -364,11 +377,26 @@ REQUIRED = {
     "ads": {"title", "advertiser", "category", "source"},
     "knowledge": {"title", "destinationId", "category", "description", "source"},
 }
+def record_media_ids(data):
+    """All uploaded images in a draft or published revision, including legacy covers."""
+    return {mid for mid in [data.get("mediaId"),*(data.get("mediaIds") or [])] if isinstance(mid,str) and re.fullmatch(r"[a-f0-9]{32}",mid)}
+
+def normalize_public_mobile(value):
+    value=re.sub(r"[\s()-]","",value)
+    if not value: return ""
+    if re.fullmatch(r"[6-9]\d{9}",value): value="+91"+value
+    elif re.fullmatch(r"91[6-9]\d{9}",value): value="+"+value
+    if not re.fullmatch(r"\+91[6-9]\d{9}",value): fail(422,"Enter a valid 10-digit Indian mobile number")
+    return value
+
 def validate_data(kind, data, db, actor=None, publish=False):
     if kind not in TYPES or not isinstance(data, dict) or set(data) - FIELDS[kind]: fail(422, "Unknown record type or fields")
     out = {}
     for k, v in data.items():
         if k == "offers": v = offers(v)
+        elif k == "mediaIds":
+            if not isinstance(v,list) or len(v)>BUSINESS_PHOTO_LIMIT or any(not isinstance(mid,str) or not re.fullmatch(r"[a-f0-9]{32}",mid) for mid in v) or len(set(v))!=len(v):
+                fail(422,"Choose up to six different business photographs")
         elif k in ("latitude", "longitude"):
             try: v = float(v)
             except (ValueError, TypeError): fail(422, "Invalid coordinates")
@@ -378,7 +406,7 @@ def validate_data(kind, data, db, actor=None, publish=False):
         else:
             v = clean(v, 2000 if k in {"description","description_hi"} else 800 if k in ("source", "image","website","portfolio","coordinate_source","visit_tip","photo_source","photo_license_url") else 300)
             if k in ("source", "image","website","portfolio","coordinate_source","photo_source","photo_license_url"): v = https(v)
-            if k=="public_contact" and v and not re.fullmatch(r"\+91[6-9]\d{9}",v): fail(422,"Public contact must be an opt-in Indian mobile number in +91 format")
+            if k=="public_contact": v=normalize_public_mobile(v)
         out[k] = v
     if any(k not in out or out[k] == "" for k in REQUIRED[kind]): fail(422, "Complete required fields")
     if kind == "businesses":
@@ -397,9 +425,12 @@ def validate_data(kind, data, db, actor=None, publish=False):
             end = date.fromisoformat(out["end"]) if out.get("end") else None
         except ValueError: fail(422, "Invalid campaign dates")
         if start and end and start > end: fail(422, "Invalid campaign dates")
-    if out.get("mediaId"):
-        m = db.get(Media, out["mediaId"])
-        if not m or (actor and actor.role != "admin" and m.owner_id != actor.id): fail(422, "Media not available")
+    if "mediaIds" in out and (out.get("mediaId") or "")!=(out["mediaIds"][0] if out["mediaIds"] else ""):
+        fail(422,"The first business photo must be the cover")
+    if out.get("mediaId") and not re.fullmatch(r"[a-f0-9]{32}",out["mediaId"]): fail(422,"Invalid uploaded image")
+    for mid in record_media_ids(out):
+        m=db.get(Media,mid)
+        if not m or (actor and actor.role!="admin" and m.owner_id!=actor.id): fail(422,"Media not available")
     if publish:
         if kind in {"destinations", "attractions", "gallery", "knowledge"} and not out.get("source"): fail(422, "Supporting source required")
         if kind == "gallery" and not (out.get("image") or out.get("mediaId")): fail(422, "Gallery image required")
@@ -632,6 +663,47 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if r.kind=="businesses" and "offers" not in data and "offers" in r.draft: data["offers"]=r.draft["offers"]
         r.draft=validate_data(r.kind,data,db,u); r.status="draft"; r.version+=1; r.updated=now(); r.review_note=""
         audit(db,u,r,"edit"); db.commit(); return private(r)
+    def submit_business_listing(x:BusinessListing,u,db,id=None):
+        if u.role!="business": fail(403,"Business account required")
+        require_business_phone(db,u,allow_testing=True)
+        throttle(db,"business-submit:"+u.id,30,3600)
+        r=None
+        if id is not None:
+            r=locked(db,id);owner(r,u)
+            if r.kind!="businesses": fail(404,"Business listing not found")
+            if x.version!=r.version: fail(409,"Listing changed; reopen it before submitting")
+            if r.status=="archived": fail(409,"This listing is archived. Contact support.")
+        elif x.version is not None: fail(422,"New listing must not include a version")
+        d=db.get(Record,x.destinationId)
+        if not d or d.kind!="destinations" or not d.published: fail(422,"Select a published destination")
+        if x.photo_ids and not x.photo_permission: fail(422,"Confirm permission to use your business photos")
+        old=dict(r.draft) if r else {}
+        changes=x.model_dump(exclude={"version","photo_ids","photo_permission"})
+        changes["district"]=d.published["district"]
+        data={**old,**changes,"mediaIds":x.photo_ids,"mediaId":x.photo_ids[0] if x.photo_ids else ""}
+        if x.photo_ids:
+            data.update(image="",credit="Submitted by "+x.title.strip(),license="Business submitter confirms permission for MPGhoomo display")
+        elif record_media_ids(old):
+            data.update(image="",credit="",license="")
+        data=validate_data("businesses",data,db,u,publish=True)
+        if r is None:
+            r=Record(id=uid(),kind="businesses",owner_id=u.id,status="draft",version=1,draft=data,published=None,updated=now(),review_note="")
+            db.add(r);audit(db,u,r,"create")
+        else:
+            r.draft=data;r.status="draft";r.version+=1;r.updated=now();r.review_note=""
+            audit(db,u,r,"edit")
+        r.status="review";r.version+=1;r.updated=now()
+        audit(db,u,r,"submit","Business details submitted for approval")
+        db.commit();return private(r)
+
+    @app.post(P+"/business-listings",status_code=201)
+    def create_business_listing(x:BusinessListing,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        return submit_business_listing(x,u,db)
+
+    @app.put(P+"/business-listings/{id}")
+    def update_business_listing(id:str,x:BusinessListing,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        return submit_business_listing(x,u,db,id)
+
     @app.post(P+"/records/{id}/decision")
     def decide(id:str,x:Decision,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         require_business_phone(db,u,allow_testing=True)
@@ -1001,6 +1073,9 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if not m: fail(404,"Image unavailable")
         visible=db.scalar(select(func.count()).select_from(Record).where(Record.published_media_id==id))
         if not visible:
+            visible=db.scalar(select(Record.id).where(Record.kind=="businesses",Record.published.is_not(None),
+                or_(*[Record.published["mediaIds"][i].as_string()==id for i in range(BUSINESS_PHOTO_LIMIT)])).limit(1))
+        if not visible:
             u=actor(request,db)
             if u.role!="admin" and m.owner_id!=u.id: fail(404,"Image unavailable")
         return Response(m.content,media_type="image/jpeg")
@@ -1050,7 +1125,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         used=set()
         for r in db.scalars(select(Record).where((Record.owner_id!=u.id)|(Record.owner_id.is_(None)))):
             for d in (r.draft,r.published or {}):
-                if d.get("mediaId"): used.add(d["mediaId"])
+                used.update(record_media_ids(d))
         for m in db.scalars(select(Media).where(Media.owner_id==u.id)):
             if m.id not in used: db.delete(m)
         db.execute(update(Account).where(Account.referred_by==u.id).values(referred_by=None))

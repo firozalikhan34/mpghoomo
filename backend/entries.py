@@ -14,7 +14,7 @@ from pydantic import Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
-from .api import Input, Account, AccountState, Suggestion, SuggestionDetails, Record, Media, Audit, PolicyAcceptance, PH, EMAIL, COOKIE, GUEST_ENTRY_ID, GUEST_ENTRY_EMAIL, GUEST_ENTRY_ROLE, uid, now, fail, clean, https, notify, validate_data
+from .api import Input, Account, AccountState, Suggestion, SuggestionDetails, Record, Media, Audit, PolicyAcceptance, PH, EMAIL, COOKIE, GUEST_ENTRY_ID, GUEST_ENTRY_EMAIL, GUEST_ENTRY_ROLE, uid, now, fail, clean, https, notify, validate_data, record_media_ids
 from . import legal, mailer
 
 DISTRICTS=frozenset(json.loads(Path(__file__).with_name("district_catalog.json").read_text(encoding="utf-8"))["districts"])
@@ -106,7 +106,7 @@ def remove_unpublished(db,author,ids):
     used=set()
     for r in db.scalars(select(Record)):
         for data in (r.draft,r.published or {}):
-            if data.get("mediaId") in ids: used.add(data["mediaId"])
+            used.update(record_media_ids(data)&ids)
     for mid in ids-used:
         m=db.get(Media,mid)
         if m and m.owner_id==author: db.delete(m)
