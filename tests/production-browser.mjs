@@ -190,6 +190,15 @@ try{
  await page.goto(base+"/admin/#businesses/"+br.id);
  await page.locator(".admin-business-photos img").first().waitFor();
  assert.equal(await page.locator(".admin-business-photos img").count(),2);
+ await page.locator('#decision select[name="action"]').selectOption("approve");
+ await page.locator('#decision button[type="submit"]').click();
+ await page.locator('#decision select[name="action"] option[value="publish"]').waitFor({state:"attached"});
+ await page.locator('#decision select[name="action"]').selectOption("publish");
+ await page.locator('#decision button[type="submit"]').click();
+ await page.locator(".editor-aside").getByText("A public revision exists.",{exact:true}).waitFor();
+ const publishedHotel=await bp.request.get(base+"/api/v1/public/businesses/"+br.id);
+ assert.equal(publishedHotel.status(),200);
+ assert.equal((await (await bp.request.get(base+"/api/v1/auth/me")).json()).phone_verified,false);
  await biz.close();
  console.log("Production browser smoke passed: public homepage, detail, guest visit, admin authentication, draft creation, review/publish, dynamic SEO and refreshed homepage.");
 }finally{await browser.close();}

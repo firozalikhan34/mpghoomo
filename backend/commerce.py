@@ -38,6 +38,10 @@ def price(x,days,qty):
 
 def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,origin,admin_event):
     from .api import Order,OrderDay,InventoryOverride,Record,Account,Notice,Input,uid,now,notify
+    def require_verified_merchant(db,record):
+        seller=db.get(Account,record.owner_id)
+        if not seller: fail(404,"Business unavailable")
+        require_business_phone(db,seller)
     class BookingInput(Input):
         record_id:str=Field(max_length=80)
         offer_id:str=Field(max_length=80)
@@ -123,6 +127,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
     def calendar(record_id:str,offer_id:str,start:str,end:str,db=Depends(db_dep)):
         a,b,days=dates(start,end);r=db.get(Record,record_id);x=offer(r,offer_id)
         if not active(db,r.owner_id): fail(404,"Business unavailable")
+        require_verified_merchant(db,r)
         slots=available(db,r,x,days)
         return {"days":[{"day":s["day"],"remaining":s["remaining"]} for s in slots],"unit_amount":int(Decimal(x["price"])*100),"online":bool(gateway.credentials(record_id)),"capacity":x.get("capacity"),"unit":x["unit"]}
     @app.get(P+"/inventory/{record_id}/{offer_id}")
@@ -163,6 +168,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
             return jsonrow(existing,u)
         r=lock_record(db,x.record_id);o=offer(r,x.offer_id)
         if not active(db,r.owner_id) or r.owner_id==u.id: fail(422,"Cannot book this business")
+        require_verified_merchant(db,r)
         if x.method=="online" and not gateway.credentials(r.id): fail(503,"Online payment is not configured for this merchant")
         if o.get("capacity") and x.guests>o["capacity"]*x.quantity: fail(422,"Guest count exceeds capacity")
         amount=price(o,len(days),x.quantity)
