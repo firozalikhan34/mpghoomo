@@ -7,6 +7,10 @@ import time
 from fastapi import HTTPException
 _lock = threading.Lock()
 
+def business_phone_required():
+    # Fail closed. Only an explicit operator setting permits unverified draft testing.
+    return os.getenv("BUSINESS_PHONE_OTP_REQUIRED", "1") != "0"
+
 def web_config():
     try:
         raw = json.loads(os.getenv("FIREBASE_WEB_CONFIG", "{}"))

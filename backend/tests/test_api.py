@@ -713,3 +713,34 @@ def test_guest_and_optional_traveler_entry(instance):
         assert guest.post(P+"/entries",json={**p2,"place":{**p2["place"],"title":"Duplicate account attempt"}}).status_code==409
         assert guest.get(P+"/auth/me").status_code==401
         assert c.put(P+"/admin/entries/"+sid,json={"status":"rejected","note":"Test guest review"}).status_code==200
+
+def test_business_otp_optional_only_for_private_testing(instance,monkeypatch):
+    app,c=instance;login_admin(c)
+    d=publish(c,dest(c))
+    monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","0")
+    monkeypatch.setenv("FIREBASE_WEB_CONFIG","{}")
+    with client(app) as b,client(app) as other:
+        assert b.get(P+"/auth/phone-policy").json()=={"required":False,"configured":False}
+        raw={"name":"Test business","email":"unverified-business@example.test","password":PW,"role":"business",
+             "business":{"title":"Test private listing","category":"Hotel","destinationId":d["id"],"location":"Indore"}}
+        assert other.post(P+"/auth/register",json={**raw,"email":"bad-proof@example.test","firebase_token":"invalid-token"}).status_code==401
+        result=b.post(P+"/auth/register",json=raw)
+        assert result.status_code==201,result.text
+        assert result.json()["phone_verified"] is False and result.json()["business_phone_required"] is False
+        r=b.get(P+"/records").json()[0]
+        assert r["status"]=="draft"
+        edited=b.put(P+"/records/"+r["id"],json={"version":r["version"],"data":{**r["data"],"title":"Updated private listing"}})
+        assert edited.status_code==200,edited.text
+        r=decision(b,edited.json(),"submit")
+        assert c.post(P+"/records/"+r["id"]+"/decision",json={"version":r["version"],"action":"approve"}).status_code==403
+        assert other.get(P+"/public/businesses/"+r["id"]).status_code==404
+        monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","1")
+        assert b.get(P+"/auth/me").json()["business_phone_required"] is True
+        assert b.put(P+"/records/"+r["id"],json={"version":r["version"],"data":r["data"]}).status_code==403
+        assert other.post(P+"/auth/register",json={**raw,"email":"second-unverified@example.test"}).status_code==422
+        verified=b.post(P+"/auth/verify-phone",json={"firebase_token":"test-phone-222222222"})
+        assert verified.status_code==200,verified.text
+        assert verified.json()["phone_verified"] is True
+        r=decision(c,r,"approve")
+        r=decision(c,r,"publish")
+        assert other.get(P+"/public/businesses/"+r["id"]).status_code==200

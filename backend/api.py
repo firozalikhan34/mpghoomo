@@ -22,7 +22,7 @@ from sqlalchemy import (JSON, Boolean, ForeignKey, Integer, LargeBinary, String,
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sessionmaker
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
-from .phone import web_config, verified_claims, verify_firebase
+from .phone import web_config, verified_claims, verify_firebase, business_phone_required
 from .business import BUSINESS_TYPES, LEGACY_TYPES, offers
 
 TYPES = ("destinations", "attractions", "gallery", "businesses", "creators", "reels", "ads", "knowledge")
@@ -474,10 +474,11 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if u.role != "admin": fail(403, "Administrator required")
         return u
     def safe_user(u, db):
-        return {"email_verified":bool((st:=db.get(AccountState,u.id)) and st.email_verified),"phone_verified":db.get(VerifiedPhone,u.id) is not None,"id":u.id,"name":u.name,"email":u.email,"role":u.role,"invite_code":u.invite_code,
+        return {"email_verified":bool((st:=db.get(AccountState,u.id)) and st.email_verified),"phone_verified":db.get(VerifiedPhone,u.id) is not None,"business_phone_required":business_phone_required(),"phone_configured":bool(web_config()),"id":u.id,"name":u.name,"email":u.email,"role":u.role,"invite_code":u.invite_code,
                 "referred_registrations":db.scalar(select(func.count()).select_from(Account).where(Account.referred_by == u.id))}
-    def require_business_phone(db,u):
-        if u.role=="business" and not db.get(VerifiedPhone,u.id): fail(403,"Verify your mobile before managing a business")
+    def require_business_phone(db,u,allow_testing=False):
+        if u.role=="business" and not db.get(VerifiedPhone,u.id) and (not allow_testing or business_phone_required()):
+            fail(403,"Verify your mobile before managing a business")
     def attach_phone(db,u,token):
         firebase_uid,phone=verified_claims(token,phone_verifier)
         if db.scalar(select(VerifiedPhone).where((VerifiedPhone.phone==phone)|(VerifiedPhone.firebase_uid==firebase_uid))): fail(409,"Mobile number already registered")
@@ -513,6 +514,9 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def health(db: Session=Depends(db_dep)):
         db.execute(select(1))
         return {"status":"ok","version":"10.0"}
+    @app.get(P+"/auth/phone-policy")
+    def phone_policy():
+        return {"required":business_phone_required(),"configured":bool(web_config())}
     @app.get(P+"/auth/phone-config")
     def phone_config():
         cfg=web_config()
@@ -526,7 +530,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if (x.policy_version or os.getenv("APP_ENV")=="production") and x.policy_version!=legal.VERSION: fail(422,"Accept the current terms and privacy notice before registering")
         business=None
         if x.role=="business":
-            if not x.firebase_token: fail(422,"Mobile OTP verification required")
+            if business_phone_required() and not x.firebase_token: fail(422,"Mobile OTP verification required")
             if not x.business or set(x.business)!={"title","category","destinationId","location"}: fail(422,"Complete business type and destination")
             if x.business["category"] not in BUSINESS_TYPES: fail(422,"Choose a specific business type")
             dest_id=x.business["destinationId"]
@@ -542,7 +546,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
             db.flush()
             if x.policy_version==legal.VERSION: db.add(PolicyAcceptance(account_id=u.id,version=legal.VERSION,accepted_at=now()))
             if business is not None:
-                attach_phone(db,u,x.firebase_token)
+                if x.firebase_token: attach_phone(db,u,x.firebase_token)
                 r=Record(id=uid(),kind="businesses",owner_id=u.id,status="draft",version=1,draft=business,published=None,updated=now(),review_note="")
                 db.add(r); audit(db,u,r,"create")
             start_session(db,u,response,request)
@@ -611,7 +615,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return [private(r) for r in db.scalars(q)]
     @app.post(P+"/records",status_code=201)
     def create(x:Draft,u:Account=Depends(actor),db:Session=Depends(db_dep)):
-        require_business_phone(db,u)
+        require_business_phone(db,u,allow_testing=True)
         if u.role!="admin" and x.kind not in OWNER_TYPES.get(u.role,set()): fail(403,"Role cannot create this record")
         throttle(db,"create:"+u.id,60,3600)
         data=validate_data(x.kind,x.data,db,u)
@@ -620,7 +624,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return private(r)
     @app.put(P+"/records/{id}")
     def edit(id:str,x:Edit,u:Account=Depends(actor),db:Session=Depends(db_dep)):
-        require_business_phone(db,u)
+        require_business_phone(db,u,allow_testing=True)
         r=locked(db,id); owner(r,u)
         if r.version!=x.version: fail(409,"Record changed; reload")
         if r.status=="archived": fail(409,"Reopen archived record first")
@@ -630,7 +634,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         audit(db,u,r,"edit"); db.commit(); return private(r)
     @app.post(P+"/records/{id}/decision")
     def decide(id:str,x:Decision,u:Account=Depends(actor),db:Session=Depends(db_dep)):
-        require_business_phone(db,u)
+        require_business_phone(db,u,allow_testing=True)
         r=locked(db,id); owner(r,u)
         if r.version!=x.version: fail(409,"Record changed; reload")
         a=x.action
@@ -974,7 +978,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         db.commit(); return {"destination_id":id,**x.model_dump()}
     @app.post(P+"/media",status_code=201)
     async def upload(request:Request,u:Account=Depends(actor),db:Session=Depends(db_dep)):
-        require_business_phone(db,u)
+        require_business_phone(db,u,allow_testing=True)
         if u.role not in {"creator","business","admin"}: fail(403,"Contributor role required")
         throttle(db,"media:"+u.id,20,3600)
         if db.scalar(select(func.count()).select_from(Media).where(Media.owner_id==u.id))>=100: fail(409,"Media quota reached")
