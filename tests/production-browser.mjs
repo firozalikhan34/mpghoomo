@@ -190,6 +190,7 @@ try{
  await page.goto(base+"/admin/#businesses/"+br.id);
  await page.locator(".admin-business-photos img").first().waitFor();
  assert.equal(await page.locator(".admin-business-photos img").count(),2);
+ assert.match(await page.locator(".editor-aside").innerText(),/Owner SMS OTP is not required/);
  await page.locator('#decision select[name="action"]').selectOption("approve");
  await page.locator('#decision button[type="submit"]').click();
  await page.locator('#decision select[name="action"] option[value="publish"]').waitFor({state:"attached"});

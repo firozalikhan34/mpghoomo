@@ -714,7 +714,7 @@ def test_guest_and_optional_traveler_entry(instance):
         assert guest.get(P+"/auth/me").status_code==401
         assert c.put(P+"/admin/entries/"+sid,json={"status":"rejected","note":"Test guest review"}).status_code==200
 
-def test_business_otp_optional_for_admin_listing_testing(instance,monkeypatch):
+def test_admin_business_review_independent_of_otp_policy(instance,monkeypatch):
     app,c=instance;login_admin(c)
     d=publish(c,dest(c))
     monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","0")
@@ -744,21 +744,24 @@ def test_business_otp_optional_for_admin_listing_testing(instance,monkeypatch):
         from sqlalchemy import select
         with app.state.factory() as db:
             assert db.get(VerifiedPhone,result.json()["id"]) is None
-            assert len(list(db.scalars(select(Audit).where(Audit.record_id==r["id"],Audit.action=="otp_test_exception"))))==2
-        # Re-enable OTP enforcement; existing published revision is retained.
+            assert len(list(db.scalars(select(Audit).where(Audit.record_id==r["id"],Audit.action=="manual_business_review"))))==2
+        # Re-enable owner OTP enforcement; administrator review remains independent.
         r=b.put(P+"/records/"+r["id"],json={"version":r["version"],"data":r["data"]}).json()
         r=decision(b,r,"submit")
         monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","1")
         assert b.get(P+"/auth/me").json()["business_phone_required"] is True
         assert b.put(P+"/records/"+r["id"],json={"version":r["version"],"data":r["data"]}).status_code==403
-        assert c.post(P+"/records/"+r["id"]+"/decision",json={"version":r["version"],"action":"approve"}).status_code==403
         assert other.post(P+"/auth/register",json={**raw,"email":"second-unverified@example.test"}).status_code==422
+        r=decision(c,r,"approve","Manual review of submitted business details")
+        r=decision(c,r,"publish")
+        assert other.get(P+"/public/businesses/"+r["id"]).status_code==200
+        assert b.get(P+"/auth/me").json()["phone_verified"] is False
+        with app.state.factory() as db:
+            assert db.get(VerifiedPhone,result.json()["id"]) is None
+            assert len(list(db.scalars(select(Audit).where(Audit.record_id==r["id"],Audit.action=="manual_business_review"))))==4
         verified=b.post(P+"/auth/verify-phone",json={"firebase_token":"test-phone-222222222"})
         assert verified.status_code==200,verified.text
         assert verified.json()["phone_verified"] is True
-        r=decision(c,r,"approve")
-        r=decision(c,r,"publish")
-        assert other.get(P+"/public/businesses/"+r["id"]).status_code==200
 
 def test_simple_business_details_submission_and_photo_privacy(instance,monkeypatch):
     app,c=instance;login_admin(c)
@@ -796,10 +799,10 @@ def test_simple_business_details_submission_and_photo_privacy(instance,monkeypat
             assert other.get(P+"/media/"+mid).status_code!=200
             assert guest.get(P+"/media/"+mid).status_code!=200
         monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","1")
-        assert c.post(P+"/records/"+r["id"]+"/decision",json={"version":r["version"],"action":"approve"}).status_code==403
+        r=decision(c,r,"approve");r=decision(c,r,"publish")
+        assert b.get(P+"/auth/me").json()["phone_verified"] is False
         verified=b.post(P+"/auth/verify-phone",json={"firebase_token":"test-phone-333333333"})
         assert verified.status_code==200,verified.text
-        r=decision(c,r,"approve");r=decision(c,r,"publish")
         public=guest.get(P+"/public/businesses/"+r["id"]).json()["data"]
         assert public["image"]==P+"/media/"+photos[0]
         assert public["mediaIds"]==photos[:2]
@@ -822,7 +825,7 @@ def test_simple_business_details_submission_and_photo_privacy(instance,monkeypat
         assert new.json()["status"]=="review"
         assert new.json()["data"]["public_contact"]=="+919876543210"
 
-def test_unverified_test_business_publication_does_not_enable_bookings(instance,monkeypatch):
+def test_manual_business_publication_does_not_enable_unverified_bookings(instance,monkeypatch):
     app,c=instance;login_admin(c)
     d=publish(c,dest(c))
     monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","0")

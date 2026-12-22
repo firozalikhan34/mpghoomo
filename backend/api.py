@@ -712,12 +712,12 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         a=x.action
         if a!="submit" and u.role!="admin": fail(403,"Administrator decision required")
         if a in {"approve","publish"} and r.owner_id and db.get(DeletedAccount,r.owner_id): fail(409,"Deleted account listing cannot be published")
-        unverified_test_listing=False
+        unverified_business_listing=False
         if a in {"approve","publish"} and r.kind=="businesses" and r.owner_id:
             creator=db.get(Account,r.owner_id)
             if creator and creator.role=="business" and not db.get(VerifiedPhone,creator.id):
-                if business_phone_required(): fail(403,"Business owner mobile verification required")
-                unverified_test_listing=True
+                # Editorial approval is an administrator decision, independent of SMS verification.
+                unverified_business_listing=True
         allowed={"submit":{"draft","rejected"},"approve":{"review"},"reject":{"review"},"publish":{"approved"},"archive":{"draft","review","approved","rejected"},"reopen":{"archived","rejected"}}
         if a not in allowed or r.status not in allowed[a]: fail(409,"Invalid review transition")
         if a in {"reject","archive"} and not x.note.strip(): fail(422,"Reason required")
@@ -731,7 +731,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if a=="archive": r.published=None; r.published_media_id=None; r.published_destination_id=None
         r.status={"submit":"review","approve":"approved","reject":"rejected","publish":"approved","archive":"archived","reopen":"draft"}[a]
         r.review_note=x.note.strip(); r.version+=1; r.updated=now(); audit(db,u,r,a,r.review_note)
-        if unverified_test_listing: audit(db,u,r,"otp_test_exception","Administrator "+a+" allowed by optional business OTP testing policy; mobile remains unverified.")
+        if unverified_business_listing: audit(db,u,r,"manual_business_review","Administrator "+a+" without SMS verification; mobile remains unverified.")
         if r.owner_id and r.owner_id!=u.id: notify(db,r.owner_id,"Listing review",r.draft.get("title","Listing")+" · "+a,"/live/#workspace")
         db.commit(); return private(r)
     def admin_event(db,u,target,action,note=""):
