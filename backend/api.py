@@ -23,7 +23,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sess
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
 from .phone import web_config, verified_claims, verify_firebase, business_phone_required
-from .business import BUSINESS_TYPES, LEGACY_TYPES, offers
+from .business import BUSINESS_TYPES, LEGACY_TYPES, DATE_BOOKING_TYPES, offers
 
 TYPES = ("destinations", "attractions", "gallery", "businesses", "creators", "reels", "ads", "knowledge")
 ROLES = ("traveler", "creator", "business")
@@ -415,6 +415,8 @@ def validate_data(kind, data, db, actor=None, publish=False):
     if kind == "businesses":
         # A local catalogue picture must be one of this listing's own uploaded photos.
         for offer in out.get("offers",[]):
+            if offer.get("bookable") and out.get("category") not in DATE_BOOKING_TYPES:
+                fail(422,"Date bookings are only available for accommodation and vehicle hire")
             image=offer.get("image","")
             if image.startswith("/api/v1/media/") and image.rsplit("/",1)[-1] not in record_media_ids(out):
                 fail(422,"Choose an existing business photo for this catalogue item")
@@ -543,14 +545,16 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def private(r):
         result={"owner_id":r.owner_id,"id":r.id,"kind":r.kind,"status":r.status,"version":r.version,"data":r.draft,"published":r.published is not None,"review_note":r.review_note,"updated":r.updated}
         if r.kind=="businesses":
-            result["published_bookable_ids"]=[o["id"] for o in (r.published or {}).get("offers",[]) if o.get("bookable") and o.get("available")]
+            result["published_bookable_ids"]=[o["id"] for o in (r.published or {}).get("offers",[]) if o.get("bookable") and o.get("available") and (r.published or {}).get("category") in DATE_BOOKING_TYPES]
         return result
     def public(r,db=None):
         data = dict(r.published)
         if r.published_media_id: data["image"] = "/api/v1/media/"+r.published_media_id
         result={"id":r.id,"kind":r.kind,"data":data,"inquiry_enabled":bool(r.owner_id and r.kind in {"businesses","creators"})}
         if r.kind=="businesses":
-            result["booking_enabled"]=bool(db is not None and r.owner_id and db.get(VerifiedPhone,r.owner_id) and active(db,r.owner_id))
+            data.setdefault("offers",[])
+            result["inquiry_enabled"]=bool(r.owner_id and db is not None and active(db,r.owner_id))
+            result["booking_enabled"]=bool(data.get("category") in DATE_BOOKING_TYPES and db is not None and r.owner_id and db.get(VerifiedPhone,r.owner_id) and active(db,r.owner_id))
         return result
     def audit(db,u,r,action,note=""):
         db.add(Audit(id=uid(),actor_id=u.id,record_id=r.id,action=action,version=r.version,at=now(),note=note))
@@ -694,7 +698,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         old=dict(r.draft) if r else {}
         changes=x.model_dump(exclude={"version","photo_ids","photo_permission"})
         changes["district"]=d.published["district"]
-        data={**old,**changes,"mediaIds":x.photo_ids,"mediaId":x.photo_ids[0] if x.photo_ids else ""}
+        data={"offers":[],**old,**changes,"mediaIds":x.photo_ids,"mediaId":x.photo_ids[0] if x.photo_ids else ""}
         if x.photo_ids:
             data.update(image="",credit="Submitted by "+x.title.strip(),license="Business submitter confirms permission for MPGhoomo display")
         elif record_media_ids(old):

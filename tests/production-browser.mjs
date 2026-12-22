@@ -1,8 +1,27 @@
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readFileSync,mkdirSync} from "node:fs";
 const base=process.env.BROWSER_BASE_URL||"http://127.0.0.1:8765";
 const browser=await chromium.launch({headless:true});
+const screenshots=process.env.BUSINESS_SCREENSHOT_DIR||"";
+if(screenshots)mkdirSync(screenshots,{recursive:true});
+async function profileCheck(p,category,item,slug){
+ const profile=p.locator(".pb-profile");await profile.waitFor();
+ assert.equal(await profile.locator(".pb-type").innerText(),category);
+ assert.equal(await profile.locator(".pb-item").filter({hasText:item}).count(),1);
+ assert.equal(await profile.locator('a[href^="tel:+91"]').count(),1);
+ assert.equal(await profile.locator('a[href^="https://wa.me/"]').count(),1);
+ assert.equal(await profile.locator('a[href^="#book/"]').count(),0);
+ for(const width of [1365,390]){
+  await p.setViewportSize({width,height:900});
+  const layout=await profile.evaluate(e=>{const g=e.querySelector(".pb-gallery"),c=e.querySelector(".pb-contact");return {scroll:document.documentElement.scrollWidth,viewport:innerWidth,gallery:g.getBoundingClientRect().height,galleryX:g.getBoundingClientRect().x,galleryY:g.getBoundingClientRect().y,galleryW:g.getBoundingClientRect().width,contactX:c.getBoundingClientRect().x,contactY:c.getBoundingClientRect().y};});
+  assert.ok(layout.scroll<=layout.viewport+1,category+" overflow at "+width+": "+JSON.stringify(layout));
+  assert.ok(layout.gallery>=180&&layout.gallery<=400,category+" gallery size at "+width);
+  if(width>700)assert.ok(layout.contactX>=layout.galleryX+layout.galleryW-1,category+" desktop contact alignment");
+  else assert.ok(layout.contactY>=layout.galleryY+layout.gallery-1,category+" mobile contact alignment");
+  if(screenshots)await p.screenshot({path:screenshots+"/"+slug+"-"+width+".png",fullPage:true,animations:"disabled"});
+ }
+}
 try{
  const context=await browser.newContext({viewport:{width:1365,height:900},geolocation:{latitude:22.7196,longitude:75.8577},permissions:["geolocation"]});
  const page=await context.newPage();
@@ -226,9 +245,93 @@ try{
  await bp.locator('a[href="#listing/businesses/'+br.id+'"]').click();
  await bp.locator(".l-biz-catalogue .l-offer").filter({hasText:"Deluxe browser room"}).waitFor();
  assert.equal(await bp.locator('a[href^="#book/"]').count(),0);
+ assert.equal(await bp.locator("#l-inquiry").count(),0,"Owners cannot enquire about their own business");
+ assert.equal(await bp.locator(".pb-owner-bar").isVisible(),true);
+ await bp.locator(".pb-all-photos").click();
+ await bp.locator(".pb-lightbox[open]").waitFor();
+ assert.equal(await bp.locator("[data-pb-count]").innerText(),"1 / 2");
+ await bp.locator("[data-pb-next]").click();
+ assert.equal(await bp.locator("[data-pb-count]").innerText(),"2 / 2");
+ await bp.keyboard.press("Escape");
+ assert.equal(await bp.locator(".pb-lightbox[open]").count(),0);
  await bp.goto(base+"/live/#business-account");
  await bp.getByRole("heading",{name:"Account settings",exact:true}).waitFor();
  assert.match(await bp.locator("main").innerText(),/Mobile: Not verified/);
- await biz.close();
+ const visitor=await browser.newContext({viewport:{width:1365,height:900}});
+ const vp=await visitor.newPage();const bizErrors=[];vp.on("pageerror",e=>bizErrors.push(e.message));bp.on("pageerror",e=>bizErrors.push(e.message));
+ await vp.goto(base+"/live/#listing/businesses/"+br.id);
+ await profileCheck(vp,"Hotel","Deluxe browser room","hotel");
+ assert.equal(await vp.locator(".pb-owner-bar").count(),0);
+ // Guest sign-in or signup must return to the exact public profile, not the generic dashboard.
+ await vp.getByRole("link",{name:"Sign in to send an enquiry"}).click();
+ await vp.locator("#l-auth").waitFor();
+ await vp.getByRole("link",{name:"New here? Join free"}).click();
+ await vp.locator('#l-auth [name="name"]').fill("Browser traveler");
+ await vp.locator('#l-auth [name="email"]').fill("browser-business-traveler@example.test");
+ await vp.locator('#l-auth [name="password"]').fill("Browser-traveler-password-123");
+ await vp.locator('#l-auth [name="policy_version"]').check();
+ await vp.locator('#l-auth button[type="submit"]').click();
+ await vp.locator(".pb-profile").waitFor();
+ assert.equal(new URL(vp.url()).hash,"#listing/businesses/"+br.id);
+ await vp.locator("[data-pb-ask]").first().click();
+ assert.match(await vp.locator("#l-inquiry textarea").inputValue(),/Deluxe browser room/);
+ await vp.locator('#l-inquiry button[type="submit"]').click();
+ await vp.locator("[data-pb-enquiry-status]").filter({hasText:"Enquiry sent"}).waitFor();
+ await bp.goto(base+"/live/#inquiries");
+ await bp.locator(".l-inbox .l-offer").filter({hasText:"Deluxe browser room"}).waitFor();
+ // Exercise all seven category families in the actual owner UI and approved public UI.
+ const cases=[
+  ["Restaurant","Browser cafe","Poha plate","per plate","12",null,"food"],
+  ["Handloom / saree shop","Browser handloom","Maheshwari saree","per piece","5",null,"shop"],
+  ["Local guide","Browser guide","Heritage tour","per group",null,"8","guide"],
+  ["Taxi / cab","Browser taxi","Local taxi","per trip","2","4","transport"],
+  ["Adventure activity","Browser activities","Nature walk","per person",null,"10","activity"],
+  ["Other","Browser services","Local service","per service",null,"2","other"]
+ ];
+ for(const [category,title,item,unit,quantity,capacity,slug] of cases){
+  await bp.goto(base+"/live/#workspace");await bp.locator(".l-biz-home").waitFor();
+  await bp.locator('.l-biz-top a[href="#edit/new/businesses"]').click();
+  const form=bp.locator("#l-business-details");await form.waitFor();
+  await form.locator('[name="title"]').fill(title);await form.locator('[name="category"]').selectOption(category);
+  await form.locator('[name="destinationId"]').selectOption("browser-place");
+  await form.locator('[name="location"]').fill("Market road");await form.locator('[name="public_contact"]').fill("9876543210");
+  await form.locator('[name="description"]').fill("Test listing with category-specific details.");
+  if(slug!=="other"){
+   await form.locator("#l-business-photos").setInputFiles({name:slug+".jpg",mimeType:"image/jpeg",buffer:Buffer.from(b64s[0],"base64")});
+   await form.locator("[data-business-photo-status]").filter({hasText:"1 photos ready"}).waitFor();
+   await form.locator('[name="photo_permission"]').check();
+  }
+  await form.locator('button[type="submit"]').click();
+  const card=bp.locator(".l-business-card").filter({hasText:title});await card.waitFor();
+  assert.match(await card.locator(".l-state").innerText(),/Pending approval/);
+  const rec=(await (await bp.request.get(base+"/api/v1/records")).json()).find(x=>x.data.title===title);
+  await card.locator('a[href="#offers/'+rec.id+'"]').click();
+  const offer=bp.locator("#l-offer");await offer.waitFor();
+  await offer.locator('[name="name"]').fill(item);await offer.locator('[name="price"]').fill("650");
+  await offer.locator('[name="unit"]').selectOption(unit);
+  if(quantity!==null)await offer.locator('[name="quantity"]').fill(quantity);
+  else assert.equal(await offer.locator('[name="quantity"]').getAttribute("type"),"hidden");
+  if(capacity!==null)await offer.locator('[name="capacity"]').fill(capacity);
+  else assert.equal(await offer.locator('[name="capacity"]').count(),0);
+  if(slug!=="other"){
+   const selected=rec.data.mediaIds[0];await offer.locator('[name="photo"]').selectOption(selected);
+  }
+  assert.equal(await offer.locator('[name="bookable"]').count(),slug==="transport"?1:0);
+  await offer.locator('button[type="submit"]').click();
+  await bp.locator(".l-biz-catalogue .l-offer").filter({hasText:item}).waitFor();
+  assert.equal((await vp.request.get(base+"/api/v1/public/businesses/"+rec.id)).status(),404);
+  await page.goto(base+"/admin/#businesses/"+rec.id);await page.locator("[data-business-approve]").waitFor();
+  page.once("dialog",d=>d.accept());await page.locator("[data-business-approve]").click();
+  await page.locator("#notice").filter({hasText:"Business is now live."}).waitFor();
+  await bp.goto(base+"/live/#workspace");await bp.locator(".l-business-card").filter({hasText:title}).locator(".l-state").filter({hasText:/^Live$/}).waitFor();
+  await vp.goto(base+"/live/#listing/businesses/"+rec.id);
+  await profileCheck(vp,category,item,slug);
+  assert.match(await vp.locator(".pb-item-bottom").innerText(),new RegExp(unit));
+  if(slug==="other")assert.equal(await vp.locator(".pb-no-photo").isVisible(),true);
+  assert.equal(await vp.locator(".pb-item-ask").count(),1);
+  console.log("Business browser workflow passed:",category);
+ }
+ assert.deepEqual(bizErrors,[]);
+ await visitor.close();await biz.close();
  console.log("Production browser smoke passed: public homepage, detail, guest visit, admin authentication, draft creation, review/publish, dynamic SEO and refreshed homepage.");
 }finally{await browser.close();}

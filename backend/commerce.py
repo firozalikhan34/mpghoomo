@@ -9,11 +9,10 @@ from fastapi import Depends, HTTPException
 from pydantic import Field
 from sqlalchemy import select,update,func,or_
 from . import gateway
+from .business import DATE_BOOKING_TYPES, STAY_TYPES as STAY, TRANSPORT_TYPES as TRANSPORT
 
 HOLD={"confirmed","payment_pending","paid","cancel_requested","refund_required","payment_review"}
 TERMINAL={"cancelled","completed","refunded","expired"}
-STAY={"Hotel","Resort","Homestay","Guest house","Hostel / Dharamshala","Farm stay"}
-TRANSPORT={"Taxi / cab","Auto rickshaw","Bike / cycle rental","Boat operator"}
 def fail(code,msg): raise HTTPException(code,msg)
 def today(): return datetime.now(ZoneInfo("Asia/Kolkata")).date()
 def dates(start,end):
@@ -27,7 +26,7 @@ def offer(record,id):
     d=record.published
     x=next((x for x in d.get("offers",[]) if x["id"]==id),None)
     if not x or not x.get("bookable") or not x.get("available") or not x.get("quantity") or not x.get("price"): fail(409,"This offer is not available for bookings")
-    if d["category"] not in STAY|TRANSPORT: fail(422,"Date bookings are for accommodation or vehicle hire")
+    if d["category"] not in DATE_BOOKING_TYPES: fail(422,"Date bookings are for accommodation or vehicle hire")
     if x["unit"].lower() not in {"per night","per day"}: fail(422,"Bookings require a nightly or daily rate")
     return x
 

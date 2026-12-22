@@ -5,6 +5,9 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException
 BUSINESS_TYPES = ["Hotel","Resort","Homestay","Guest house","Hostel / Dharamshala","Farm stay","Restaurant","Cafe","Tea / snacks stall","Street food","Sweet shop / bakery","Local shop","Handloom / saree shop","Handicraft / artisan","Souvenir shop","Local produce shop","Local guide","Tour operator","Taxi / cab","Auto rickshaw","Bike / cycle rental","Boat operator","Adventure activity","Photography service","Wellness / spa","Cultural workshop","Other"]
 LEGACY_TYPES = ["Food & tea", "Stay", "Shop & craft", "Guide & transport"]
+STAY_TYPES = set(BUSINESS_TYPES[:6])
+TRANSPORT_TYPES = {"Taxi / cab","Auto rickshaw","Bike / cycle rental","Boat operator"}
+DATE_BOOKING_TYPES = STAY_TYPES | TRANSPORT_TYPES
 def bad(message): raise HTTPException(422, message)
 def text(value, limit):
     if not isinstance(value, str) or len(value.strip()) > limit: bad("Invalid catalogue text")
@@ -24,7 +27,7 @@ def offers(value):
             if n is not None and (type(n) is not int or not 0<=n<=99999): bad("Invalid quantity or capacity")
         bookable=x.get("bookable",False)
         if type(available) is not bool or type(bookable) is not bool: bad("Invalid availability")
-        if bookable and (not quantity or not price or unit.lower() not in {"per night","per day"}): bad("Bookable offers require stock, price and per night/day unit")
+        if bookable and (not quantity or not price or float(price)<=0 or unit.lower() not in {"per night","per day"}): bad("Bookable offers require stock, price and per night/day unit")
         variant=text(x.get("variant",""),160);image=text(x.get("image",""),800);credit=text(x.get("credit",""),160);license=text(x.get("license",""),160)
         if image:
             if not re.fullmatch(r"/api/v1/media/[a-f0-9]{32}",image):

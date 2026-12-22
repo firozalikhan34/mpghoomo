@@ -83,4 +83,12 @@ jobs:
           sudo nginx -t -c /tmp/mpghoomo-test-nginx.conf
           sudo nginx -c /tmp/mpghoomo-test-nginx.conf
           curl -fsS "$BROWSER_BASE_URL/api/v1/health"
-          node tests/production-browser.mjs
+          BUSINESS_SCREENSHOT_DIR=/tmp/mpghoomo-business-screenshots node tests/production-browser.mjs
+      - name: Retain business desktop and mobile screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: business-profile-visual-checks
+          path: /tmp/mpghoomo-business-screenshots/
+          if-no-files-found: ignore
+          retention-days: 14

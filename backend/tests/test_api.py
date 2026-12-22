@@ -893,3 +893,74 @@ def test_business_approval_publishes_and_catalogue_review_preserves_live_revisio
         r=decision(c,r,"publish")
         assert r["published"] is True
         assert owner.get(P+"/auth/me").json()["phone_verified"] is False
+
+@pytest.mark.parametrize("category,item_name,unit,quantity,capacity,dates_enabled",[
+    ("Hotel","Deluxe room","per night",3,2,True),
+    ("Restaurant","Poha plate","per plate",20,None,False),
+    ("Handloom / saree shop","Maheshwari saree","per piece",5,None,False),
+    ("Local guide","Heritage walking tour","per group",None,8,False),
+    ("Taxi / cab","Local taxi","per day",2,4,True),
+    ("Adventure activity","Guided nature walk","per person",None,12,False),
+    ("Other","Local service","per service",None,2,False),
+])
+def test_full_category_business_workflow(instance,monkeypatch,category,item_name,unit,quantity,capacity,dates_enabled):
+    app,c=instance;login_admin(c)
+    d=publish(c,dest(c));monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","0")
+    with client(app) as owner,client(app) as traveler,client(app) as guest:
+        raw={"name":"Local owner","email":"category-owner@example.test","password":PW,"role":"business",
+             "business":{"title":"Category test business","category":category,"destinationId":d["id"],"location":"Main road"}}
+        response=owner.post(P+"/auth/register",json=raw)
+        assert response.status_code==201,response.text
+        assert response.json()["phone_verified"] is False
+        reg(traveler,"traveler","category-traveler@example.test")
+        r=owner.get(P+"/records").json()[0]
+        assert r["data"]["category"]==category
+        payload={"version":r["version"],"title":raw["business"]["title"],"category":category,"destinationId":d["id"],
+                 "location":"Main road","description":"Local business details","public_contact":"9876543210",
+                 "photo_ids":[],"photo_permission":False}
+        listing_path=P+"/business-listings/"+r["id"]
+        result=owner.put(listing_path,json=payload);assert result.status_code==200,result.text
+        r=result.json();rid=r["id"];path=listing_path+"/catalogue";public=P+"/public/businesses/"+rid
+        assert r["status"]=="review"
+        assert guest.get(public).status_code==404
+        offer={"id":"category-item","name":item_name,"price":"1200","unit":unit,"quantity":quantity,
+               "capacity":capacity,"description":"Category details","available":True,"bookable":dates_enabled}
+        assert traveler.put(path,json={"version":r["version"],"offers":[offer]}).status_code==403
+        if not dates_enabled:
+            bad={**offer,"bookable":True,"unit":"per day","quantity":2}
+            assert owner.put(path,json={"version":r["version"],"offers":[bad]}).status_code==422
+        result=owner.put(path,json={"version":r["version"],"offers":[offer]});assert result.status_code==200,result.text
+        r=result.json();assert r["status"]=="review"
+        assert owner.post(P+"/records/"+rid+"/decision",json={"version":r["version"],"action":"approve"}).status_code==403
+        assert guest.get(public).status_code==404
+        r=decision(c,r,"approve","Manually checked category")
+        assert r["status"]=="approved" and r["published"]
+        pub=guest.get(public).json()
+        assert pub["data"]["category"]==category
+        assert pub["data"]["public_contact"]=="+919876543210"
+        assert pub["data"]["offers"][0]["name"]==item_name
+        assert pub["data"]["offers"][0]["unit"]==unit
+        assert pub["booking_enabled"] is False and pub["inquiry_enabled"] is True
+        assert "email" not in pub["data"] and "owner_id" not in pub
+        assert guest.post(P+"/inquiries",json={"record_id":rid,"message":"How much?"}).status_code==401
+        assert owner.post(P+"/inquiries",json={"record_id":rid,"message":"Self enquiry"}).status_code==422
+        inquiry=traveler.post(P+"/inquiries",json={"record_id":rid,"message":"Please share availability"})
+        assert inquiry.status_code==201,inquiry.text
+        iid=inquiry.json()["id"]
+        assert owner.get(P+"/inquiries").json()[0]["incoming"] is True
+        assert owner.put(P+"/inquiries/"+iid,json={"reply":"Please contact us for details","close":False}).status_code==200
+        assert traveler.get(P+"/inquiries").json()[0]["reply"]=="Please contact us for details"
+        result=owner.put(path,json={"version":r["version"],"offers":[{**offer,"price":"1400"}]})
+        assert result.status_code==200,result.text
+        updated=result.json();assert updated["published"] and updated["status"]=="review"
+        assert guest.get(public).json()["data"]["offers"][0]["price"]=="1200"
+        r=decision(c,updated,"approve")
+        assert guest.get(public).json()["data"]["offers"][0]["price"]=="1400"
+        verified=owner.post(P+"/auth/verify-phone",json={"firebase_token":"test-phone-555555555"})
+        assert verified.status_code==200,verified.text
+        assert guest.get(public).json()["booking_enabled"] is dates_enabled
+        # New listings also expose a consistent empty catalogue before items are added.
+        extra=owner.post(P+"/business-listings",json={k:v for k,v in payload.items() if k!="version"})
+        assert extra.status_code==201,extra.text
+        extra=decision(c,extra.json(),"approve")
+        assert guest.get(P+"/public/businesses/"+extra["id"]).json()["data"]["offers"]==[]
