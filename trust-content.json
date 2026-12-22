@@ -139,7 +139,7 @@
         ],
         [
           "Information we process",
-          "Hosting infrastructure may process IP addresses, request details and device information. Browser location permission is requested for nearby discovery; coordinates are used to calculate nearby places. Guest saved places, passport, language, city, invite and preview preferences may be stored locally. Production registration collects name, email, password hash, session and referral information. Business verification records a verified mobile and Firebase UID. Submitted listings, images, reviews, follows, suggestions, inquiries, bookings and payment references are stored. Private support requests contain email, topic and message. Standard business registration does not collect identity documents."
+          "Hosting infrastructure may process IP addresses, request details and device information. Browser location permission is requested for nearby discovery; coordinates are used to calculate nearby places. Guest saved places, passport, language, city, invite and preview preferences may be stored locally. Production registration collects name, password hash, session and referral information. Business accounts use a private login mobile number and optional email; other accounts use email. Business SMS verification records a verified mobile and Firebase UID. The login number is not published unless the owner separately supplies it as a public business contact. Submitted listings, images, reviews, follows, suggestions, inquiries, bookings and payment references are stored. Private support requests contain email, topic and message. Standard business registration does not collect identity documents."
         ],
         [
           "Why we use information",

@@ -15,12 +15,13 @@ def instance(tmp_path):
     url=os.getenv("TEST_DATABASE_URL") or "sqlite:///"+str(tmp_path/"test.db")
     if not (make_url(url).database or "").endswith(("_test","test.db")):
         raise RuntimeError("Refuse destructive tests outside dedicated test database")
+    auth_time=now()
     def fake_phone(token):
         from fastapi import HTTPException
         if not token.startswith("test-phone-"): raise HTTPException(401,"Invalid token")
         suffix=token.removeprefix("test-phone-")
         if not suffix.isdigit() or len(suffix)!=9: raise HTTPException(401,"Invalid token")
-        return {"uid":token,"phone_number":"+919"+suffix,"auth_time":now(),"firebase":{"sign_in_provider":"phone"}}
+        return {"uid":token,"phone_number":"+919"+suffix,"auth_time":auth_time,"firebase":{"sign_in_provider":"phone"}}
     app=create_app(url,ORIGIN,False,"test-secret-123456789012345678901234",phone_verifier=fake_phone)
     Base.metadata.drop_all(app.state.engine)
     with TestClient(app,base_url=ORIGIN,headers={"Origin":ORIGIN}) as admin:
@@ -35,7 +36,10 @@ def client(app):
 def reg(c,role,email,via="",destination=None,token="test-phone-123456789"):
     data={"name":"Test "+role,"email":email,"password":PW,"role":role,"via":via}
     if role=="business":
-        data.update(firebase_token=token,business={"title":"Test shop","category":"Local shop","destinationId":destination,"location":"Indore"})
+        mobiles={"simple-owner@example.test":"9333333333","other-owner@example.test":"9666666666",
+                 "test-unverified-hotel@example.test":"9444444444","v1114-owner@example.test":"9777777777",
+                 "v1114-stranger@example.test":"9888888888"}
+        data.update(firebase_token=token,mobile="9"+token.removeprefix("test-phone-") if token else mobiles.get(email,"9999999999"),business={"title":"Test shop","category":"Local shop","destinationId":destination,"location":"Indore"})
     r=c.post(P+"/auth/register",json=data)
     assert r.status_code==201,r.text
     return r.json()
@@ -721,7 +725,7 @@ def test_admin_business_review_independent_of_otp_policy(instance,monkeypatch):
     monkeypatch.setenv("FIREBASE_WEB_CONFIG","{}")
     with client(app) as b,client(app) as other:
         assert b.get(P+"/auth/phone-policy").json()=={"required":False,"configured":False}
-        raw={"name":"Test business","email":"unverified-business@example.test","password":PW,"role":"business",
+        raw={"name":"Test business","email":"unverified-business@example.test","mobile":"9222222222","password":PW,"role":"business",
              "business":{"title":"Test private listing","category":"Hotel","destinationId":d["id"],"location":"Indore"}}
         assert other.post(P+"/auth/register",json={**raw,"email":"bad-proof@example.test","firebase_token":"invalid-token"}).status_code==401
         result=b.post(P+"/auth/register",json=raw)
@@ -907,7 +911,7 @@ def test_full_category_business_workflow(instance,monkeypatch,category,item_name
     app,c=instance;login_admin(c)
     d=publish(c,dest(c));monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","0")
     with client(app) as owner,client(app) as traveler,client(app) as guest:
-        raw={"name":"Local owner","email":"category-owner@example.test","password":PW,"role":"business",
+        raw={"name":"Local owner","email":"category-owner@example.test","mobile":"9555555555","password":PW,"role":"business",
              "business":{"title":"Category test business","category":category,"destinationId":d["id"],"location":"Main road"}}
         response=owner.post(P+"/auth/register",json=raw)
         assert response.status_code==201,response.text
@@ -964,3 +968,91 @@ def test_full_category_business_workflow(instance,monkeypatch,category,item_name
         assert extra.status_code==201,extra.text
         extra=decision(c,extra.json(),"approve")
         assert guest.get(P+"/public/businesses/"+extra["id"]).json()["data"]["offers"]==[]
+
+def test_business_mobile_only_registration_login_and_recovery(instance,monkeypatch):
+    from backend.api import BusinessLoginPhone,VerifiedPhone,Account
+    from backend import mailer
+    app,c=instance;login_admin(c)
+    d=publish(c,dest(c))
+    monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","0")
+    sent=[]
+    monkeypatch.setattr(mailer,"enabled",lambda:True)
+    monkeypatch.setattr(mailer,"send_link",lambda *args:sent.append(args) or True)
+    with client(app) as owner,client(app) as other,client(app) as guest:
+        raw={"name":"Street vendor","mobile":"9111111111","password":PW,"role":"business",
+             "business":{"title":"Local street food","category":"Street food","destinationId":d["id"],"location":"Market street"}}
+        assert owner.post(P+"/auth/register",json={**raw,"mobile":""}).status_code==422
+        response=owner.post(P+"/auth/register",json=raw);assert response.status_code==201,response.text
+        u=response.json();assert u["email"]=="" and u["mobile"]=="+919111111111" and not u["phone_verified"]
+        assert sent==[]
+        assert owner.post(P+"/auth/request-email-verification").status_code==422
+        with app.state.factory() as db:
+            assert db.get(BusinessLoginPhone,u["id"]).phone==u["mobile"]
+            assert db.get(VerifiedPhone,u["id"]) is None
+            placeholder=db.get(Account,u["id"]).email
+        assert other.post(P+"/auth/register",json={**raw,"mobile":"+91 91111 11111","email":"different@example.test"}).status_code==409
+        assert other.post(P+"/auth/register",json={**raw,"mobile":"9222222222","email":placeholder}).status_code==422
+        assert other.post(P+"/auth/login",json={"email":placeholder,"password":PW}).status_code==422
+        assert other.post(P+"/auth/login",json={"mobile":"9111111111","password":"incorrect"}).status_code==401
+        assert other.post(P+"/auth/admin/login",json={"mobile":"9111111111","password":PW}).status_code==422
+        assert other.post(P+"/auth/login",json={"mobile":"+91 91111 11111","password":PW}).status_code==200
+        assert other.get(P+"/auth/me").json()["id"]==u["id"]
+        assert owner.get(P+"/auth/me").json()["email"]==""
+        r=owner.get(P+"/records").json()[0]
+        assert "mobile" not in r["data"] and not r["data"].get("public_contact")
+        r=decision(owner,r,"submit");r=decision(c,r,"approve")
+        assert "mobile" not in guest.get(P+"/public/businesses/"+r["id"]).json()["data"]
+        assert c.get(P+"/admin/users",params={"q":"9111111111"}).json()[0]["mobile"]==u["mobile"]
+        assert guest.post(P+"/auth/reset-mobile-password",json={"mobile":"9111111111","firebase_token":"test-phone-111111111","password":"New-password-12345"}).status_code==400
+        assert owner.post(P+"/auth/verify-phone",json={"firebase_token":"test-phone-222222222"}).status_code==422
+        assert owner.post(P+"/auth/verify-phone",json={"firebase_token":"test-phone-111111111"}).status_code==200
+        response=guest.post(P+"/auth/reset-mobile-password",json={"mobile":"9111111111","firebase_token":"test-phone-111111111","password":"New-password-12345"})
+        assert response.status_code==200,response.text
+        assert owner.get(P+"/auth/me").status_code==401
+        assert other.get(P+"/auth/me").status_code==401
+        assert guest.post(P+"/auth/reset-mobile-password",json={"mobile":"9111111111","firebase_token":"test-phone-111111111","password":"Replay-password-12345"}).status_code==400
+        assert owner.post(P+"/auth/login",json={"mobile":"9111111111","password":PW}).status_code==401
+        assert owner.post(P+"/auth/login",json={"mobile":"9111111111","password":"New-password-12345"}).status_code==200
+        assert owner.post(P+"/auth/change-password",json={"current_password":"bad","password":PW}).status_code==401
+        assert owner.post(P+"/auth/change-password",json={"current_password":"New-password-12345","password":PW}).status_code==200
+        assert owner.post(P+"/auth/delete-account",json={"password":PW,"confirmation":"DELETE"}).status_code==200
+        with app.state.factory() as db:
+            assert db.get(BusinessLoginPhone,u["id"]) is None and db.get(VerifiedPhone,u["id"]) is None
+
+def test_legacy_business_login_link_and_verified_phone_migration(instance,monkeypatch):
+    from backend.api import Account,BusinessLoginPhone,VerifiedPhone,migrate_business_login_phones
+    app,c=instance;login_admin(c)
+    d=publish(c,dest(c))
+    monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","0")
+    with client(app) as legacy,client(app) as verified,client(app) as other:
+        with app.state.factory() as db:
+            aid=uid();vid=uid()
+            for account_id,email in [(aid,"legacy-owner@example.test"),(vid,"legacy-verified@example.test")]:
+                db.add(Account(id=account_id,email=email,password=PH.hash(PW),name="Existing business",role="business",invite_code=secrets.token_hex(12),referred_by=None,created=now()))
+            db.flush()
+            db.add(VerifiedPhone(account_id=vid,phone="+919222222222",firebase_uid="test-phone-222222222",verified_at=now()))
+            db.commit()
+        migrate_business_login_phones(app.state.engine);migrate_business_login_phones(app.state.engine)
+        assert verified.post(P+"/auth/login",json={"mobile":"9222222222","password":PW}).json()["id"]==vid
+        assert legacy.post(P+"/auth/login",json={"email":"legacy-owner@example.test","password":PW}).json()["mobile"]==""
+        link=P+"/auth/link-business-mobile"
+        assert legacy.post(link,json={"mobile":"9333333333","password":"bad"}).status_code==401
+        assert legacy.post(link,json={"mobile":"9222222222","password":PW}).status_code==409
+        monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","1")
+        assert legacy.post(link,json={"mobile":"9333333333","password":PW}).status_code==422
+        assert legacy.post(link,json={"mobile":"9333333333","password":PW,"firebase_token":"test-phone-444444444"}).status_code==422
+        result=legacy.post(link,json={"mobile":"9333333333","password":PW,"firebase_token":"test-phone-333333333"})
+        assert result.status_code==200,result.text
+        assert result.json()["phone_verified"] is True and result.json()["email"]=="legacy-owner@example.test"
+        assert other.post(P+"/auth/login",json={"mobile":"9333333333","password":PW}).json()["id"]==aid
+        assert other.post(P+"/auth/login",json={"email":"legacy-owner@example.test","password":PW}).json()["id"]==aid
+        assert legacy.post(link,json={"mobile":"9444444444","password":PW}).status_code==409
+        raw={"name":"New owner","mobile":"9444444444","email":"optional@example.test","password":PW,"role":"business",
+             "business":{"title":"Vendor","category":"Street food","destinationId":d["id"],"location":"Market"}}
+        assert other.post(P+"/auth/register",json=raw).status_code==422
+        assert other.post(P+"/auth/register",json={**raw,"firebase_token":"test-phone-555555555"}).status_code==422
+        response=other.post(P+"/auth/register",json={**raw,"firebase_token":"test-phone-444444444"})
+        assert response.status_code==201,response.text
+        new_id=response.json()["id"]
+        assert other.post(P+"/auth/login",json={"email":"optional@example.test","password":PW}).json()["id"]==new_id
+        assert other.post(P+"/auth/login",json={"mobile":"9444444444","password":PW}).json()["id"]==new_id

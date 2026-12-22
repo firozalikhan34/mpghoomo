@@ -19,7 +19,7 @@ for(const category of businessTypes){
   assert.equal(editor.includes('name="capacity"'),!["food","shop"].includes(g.id));
   assert.doesNotMatch(editor,/Photo credit|Offer photo URL|Photo rights/);
   const html=publicBusinessProfile(r,{destination:dest});
-  assert.ok(html.includes(c.heading));assert.ok(html.includes(c.ask));
+  assert.ok(html.includes(c.heading.replaceAll('&','&amp;')));assert.ok(html.includes(c.ask.replaceAll('&','&amp;')));
   assert.match(html,/Business &lt;test&gt;/);assert.doesNotMatch(html,/Business <test>/);
   assert.match(html,/₹1,250/);assert.match(html,/href="tel:\+919876543210"/);
   assert.match(html,/href="#login\/businesses\/business"/);

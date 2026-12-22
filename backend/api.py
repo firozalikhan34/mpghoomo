@@ -211,6 +211,17 @@ class VerifiedPhone(Base):
     phone: Mapped[str] = mapped_column(String(16), unique=True)
     verified_at: Mapped[int] = mapped_column(Integer)
 
+class BusinessLoginPhone(Base):
+    """Private login identifier, independent of proof of mobile ownership."""
+    __tablename__ = "business_login_phones"
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), primary_key=True)
+    phone: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
+
+class UsedPhoneReset(Base):
+    __tablename__ = "used_phone_resets"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires: Mapped[int] = mapped_column(Integer,index=True)
+
 class LoginSession(Base):
     __tablename__ = "login_sessions"
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -312,7 +323,8 @@ class SupportDecision(Input):
 class Register(Input):
     policy_version: str=Field(default="",max_length=20)
     name: str = Field(min_length=1, max_length=100)
-    email: str = Field(max_length=254)
+    email: str = Field(default="",max_length=254)
+    mobile: str = Field(default="",max_length=30)
     password: str = Field(min_length=12, max_length=128)
     role: str = "traveler"
     via: str = Field(default="", max_length=32)
@@ -320,8 +332,20 @@ class Register(Input):
     business: dict | None = None
 class PhoneProof(Input):
     firebase_token: str = Field(min_length=10, max_length=8192)
+class LinkBusinessPhone(Input):
+    mobile: str = Field(max_length=30)
+    password: str = Field(min_length=1,max_length=128)
+    firebase_token: str = Field(default="",max_length=8192)
+class MobileReset(Input):
+    mobile: str = Field(max_length=30)
+    firebase_token: str = Field(min_length=10,max_length=8192)
+    password: str = Field(min_length=12,max_length=128)
+class ChangePassword(Input):
+    current_password: str = Field(min_length=1,max_length=128)
+    password: str = Field(min_length=12,max_length=128)
 class Login(Input):
-    email: str = Field(max_length=254)
+    email: str = Field(default="",max_length=254)
+    mobile: str = Field(default="",max_length=30)
     password: str = Field(min_length=1, max_length=128)
     otp: str = Field(default="",max_length=6)
 class Draft(Input):
@@ -448,6 +472,27 @@ def validate_data(kind, data, db, actor=None, publish=False):
             if not out.get("credit") or not out.get("license") or re.search(r"unknown|pending|not confirmed", out["license"], re.I): fail(422, "Image credit and confirmed rights required")
     return out
 
+def reserved_email(email):
+    return not email or email.lower().endswith(".invalid")
+
+def private_email(email):
+    return "" if reserved_email(email) else email
+
+def migrate_business_login_phones(engine):
+    # Additive, idempotent migration. Never infer login identity from a public contact.
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        rows=db.scalars(select(VerifiedPhone).join(Account,Account.id==VerifiedPhone.account_id).where(Account.role=="business")).all()
+        for v in rows:
+            existing=db.get(BusinessLoginPhone,v.account_id)
+            if existing:
+                if existing.phone!=v.phone: raise RuntimeError("Conflicting business mobile identity; resolve before migration")
+                continue
+            if db.scalar(select(BusinessLoginPhone).where(BusinessLoginPhone.phone==v.phone)):
+                raise RuntimeError("Duplicate business mobile identity; resolve before migration")
+            db.add(BusinessLoginPhone(account_id=v.account_id,phone=v.phone))
+        db.commit()
+
 def create_app(database_url=None, origin=None, secure=None, secret=None, phone_verifier=None):
     if phone_verifier is not None and os.getenv("APP_ENV") == "production": raise RuntimeError("Custom phone verifier forbidden in production")
     phone_verifier = phone_verifier or verify_firebase
@@ -466,7 +511,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     @asynccontextmanager
     async def lifespan(app):
         # Explicit migration command for production; local dev/test bootstrap only.
-        if os.getenv("APP_ENV") != "production": Base.metadata.create_all(engine)
+        if os.getenv("APP_ENV") != "production": migrate_business_login_phones(engine)
         yield
         engine.dispose()
     app = FastAPI(title="MPGhoomo API", version="10.0", lifespan=lifespan, docs_url=None if os.getenv("APP_ENV") == "production" else "/docs", redoc_url=None)
@@ -514,16 +559,42 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def admin(u: Account = Depends(actor)):
         if u.role != "admin": fail(403, "Administrator required")
         return u
+    def account_mobile(db,u):
+        login=db.get(BusinessLoginPhone,u.id) if u.role=="business" else None
+        verified=db.get(VerifiedPhone,u.id)
+        return login.phone if login else verified.phone if verified else ""
     def safe_user(u, db):
-        return {"email_verified":bool((st:=db.get(AccountState,u.id)) and st.email_verified),"phone_verified":db.get(VerifiedPhone,u.id) is not None,"business_phone_required":business_phone_required(),"phone_configured":bool(web_config()),"id":u.id,"name":u.name,"email":u.email,"role":u.role,"invite_code":u.invite_code,
+        return {"email_verified":bool(private_email(u.email) and (st:=db.get(AccountState,u.id)) and st.email_verified),"phone_verified":db.get(VerifiedPhone,u.id) is not None,"business_phone_required":business_phone_required(),"phone_configured":bool(web_config()),"id":u.id,"name":u.name,"email":private_email(u.email),"mobile":account_mobile(db,u),"role":u.role,"invite_code":u.invite_code,
                 "referred_registrations":db.scalar(select(func.count()).select_from(Account).where(Account.referred_by == u.id))}
     def require_business_phone(db,u,allow_testing=False):
         if u.role=="business" and not db.get(VerifiedPhone,u.id) and (not allow_testing or business_phone_required()):
             fail(403,"Verify your mobile before managing a business")
-    def attach_phone(db,u,token):
-        firebase_uid,phone=verified_claims(token,phone_verifier)
+    def require_mobile(value):
+        phone=normalize_public_mobile(value)
+        if not phone: fail(422,"Enter your 10-digit mobile number")
+        return phone
+    def reserve_mobile(db,u,phone):
+        existing=db.get(BusinessLoginPhone,u.id)
+        if existing:
+            if existing.phone!=phone: fail(422,"Verify your registered mobile number")
+            return
+        if db.scalar(select(BusinessLoginPhone).where(BusinessLoginPhone.phone==phone)): fail(409,"Mobile number already registered. Sign in instead.")
+        v=db.scalar(select(VerifiedPhone).where(VerifiedPhone.phone==phone))
+        if v and v.account_id!=u.id: fail(409,"Mobile number already registered. Sign in instead.")
+        db.add(BusinessLoginPhone(account_id=u.id,phone=phone))
+        db.flush()
+    def attach_phone(db,u,token,expected="",claims=None):
+        firebase_uid,phone=claims or verified_claims(token,phone_verifier)
+        if expected and phone!=expected: fail(422,"OTP must verify your registered mobile number")
+        reserve_mobile(db,u,phone)
         if db.scalar(select(VerifiedPhone).where((VerifiedPhone.phone==phone)|(VerifiedPhone.firebase_uid==firebase_uid))): fail(409,"Mobile number already registered")
         db.add(VerifiedPhone(account_id=u.id,firebase_uid=firebase_uid,phone=phone,verified_at=now()))
+    def password_valid(u,password):
+        try: return PH.verify(u.password if u else DUMMY,password)
+        except VerificationError: return False
+    def clear_password_sessions(db,u):
+        db.execute(delete(LoginSession).where(LoginSession.account_id==u.id))
+        db.execute(delete(MailToken).where(MailToken.account_id==u.id,MailToken.purpose=="reset"))
     def start_session(db, u, response, request):
         old = request.cookies.get(COOKIE, "")
         if old: db.execute(delete(LoginSession).where(LoginSession.token_hash == digest(old)))
@@ -534,7 +605,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def ip(request): return request.client.host if request.client else "unknown"
     def email_value(v):
         e = clean(v,254).lower()
-        if not EMAIL.fullmatch(e): fail(422,"Invalid email")
+        if not EMAIL.fullmatch(e) or reserved_email(e): fail(422,"Invalid email")
         return e
     def locked(db,id):
         r = db.scalar(select(Record).where(Record.id==id).with_for_update())
@@ -574,12 +645,24 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     @app.post(P+"/auth/register",status_code=201)
     def register(x:Register,request:Request,response:Response,db:Session=Depends(db_dep)):
         throttle(db,"register:"+ip(request),12,3600)
-        email=email_value(x.email)
-        if x.role not in ROLES or not x.name.strip() or email==GUEST_ENTRY_EMAIL: fail(422,"Invalid registration")
+        if x.role not in ROLES or not x.name.strip(): fail(422,"Invalid registration")
+        email=email_value(x.email) if x.email.strip() or x.role!="business" else ""
+        account_id=uid()
+        # Keep the legacy NOT NULL/unique email column compatible. This is not an email address for login or delivery.
+        if not email: email=account_id+"@phone-only.invalid"
         if (x.policy_version or os.getenv("APP_ENV")=="production") and x.policy_version!=legal.VERSION: fail(422,"Accept the current terms and privacy notice before registering")
         business=None
+        mobile=""
         if x.role=="business":
             if business_phone_required() and not x.firebase_token: fail(422,"Mobile OTP verification required")
+            claims=None
+            if x.mobile.strip(): mobile=require_mobile(x.mobile)
+            elif not x.firebase_token: fail(422,"Enter your 10-digit mobile number")
+            if x.firebase_token:
+                claims=verified_claims(x.firebase_token,phone_verifier)
+                if mobile and mobile!=claims[1]: fail(422,"OTP must verify your registered mobile number")
+                mobile=claims[1]
+            throttle(db,"register-mobile:"+mobile,8,3600)
             if not x.business or set(x.business)!={"title","category","destinationId","location"}: fail(422,"Complete business type and destination")
             if x.business["category"] not in BUSINESS_TYPES: fail(422,"Choose a specific business type")
             dest_id=x.business["destinationId"]
@@ -587,20 +670,21 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
             dest=db.get(Record,dest_id)
             if not dest or dest.kind!="destinations" or not dest.published: fail(422,"Select a published destination")
             business=validate_data("businesses",{**x.business,"district":dest.published["district"],"offers":[]},db,publish=True)
-        elif x.business is not None or x.firebase_token: fail(422,"Business fields only allowed for business registration")
+        elif x.business is not None or x.firebase_token or x.mobile: fail(422,"Business fields only allowed for business registration")
         ref=db.scalar(select(Account).where(Account.invite_code==x.via)) if INVITE.fullmatch(x.via) else None
-        u=Account(id=uid(),email=email,password=PH.hash(x.password),name=x.name.strip(),role=x.role,invite_code=secrets.token_hex(12),referred_by=ref.id if ref else None,created=now())
+        u=Account(id=account_id,email=email,password=PH.hash(x.password),name=x.name.strip(),role=x.role,invite_code=secrets.token_hex(12),referred_by=ref.id if ref else None,created=now())
         db.add(u)
         try:
             db.flush()
             if x.policy_version==legal.VERSION: db.add(PolicyAcceptance(account_id=u.id,version=legal.VERSION,accepted_at=now()))
             if business is not None:
-                if x.firebase_token: attach_phone(db,u,x.firebase_token)
+                if x.firebase_token: attach_phone(db,u,x.firebase_token,mobile,claims)
+                else: reserve_mobile(db,u,mobile)
                 r=Record(id=uid(),kind="businesses",owner_id=u.id,status="draft",version=1,draft=business,published=None,updated=now(),review_note="")
                 db.add(r); audit(db,u,r,"create")
             start_session(db,u,response,request)
         except IntegrityError: db.rollback(); fail(409,"Unable to register with these details")
-        if mailer.enabled(): token_mail(db,u,"verify")
+        if private_email(u.email) and mailer.enabled(): token_mail(db,u,"verify")
         return safe_user(u,db)
     @app.post(P+"/auth/verify-phone")
     def verify_phone(x:PhoneProof,request:Request,u:Account=Depends(actor),db:Session=Depends(db_dep)):
@@ -608,17 +692,42 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if db.get(VerifiedPhone,u.id): fail(409,"Mobile already verified")
         throttle(db,"phone:"+u.id,8)
         try:
-            attach_phone(db,u,x.firebase_token); db.commit()
+            # Serialize two concurrent attempts to link/verify the same legacy account.
+            db.scalar(select(Account).where(Account.id==u.id).with_for_update())
+            if db.get(VerifiedPhone,u.id): fail(409,"Mobile already verified")
+            attach_phone(db,u,x.firebase_token,account_mobile(db,u)); db.commit()
         except IntegrityError: db.rollback(); fail(409,"Mobile number already registered")
         return safe_user(u,db)
+    @app.post(P+"/auth/link-business-mobile")
+    def link_business_mobile(x:LinkBusinessPhone,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        if u.role!="business": fail(403,"Business account required")
+        throttle(db,"link-mobile:"+u.id,8,3600)
+        u=db.scalar(select(Account).where(Account.id==u.id).with_for_update())
+        if not password_valid(u,x.password): fail(401,"Incorrect password")
+        phone=require_mobile(x.mobile)
+        if account_mobile(db,u) and account_mobile(db,u)!=phone: fail(409,"A different mobile is already linked. Contact support.")
+        if business_phone_required() and not x.firebase_token and not db.get(VerifiedPhone,u.id): fail(422,"Mobile OTP verification required")
+        try:
+            if x.firebase_token and not db.get(VerifiedPhone,u.id): attach_phone(db,u,x.firebase_token,phone)
+            else: reserve_mobile(db,u,phone)
+            db.commit()
+        except IntegrityError: db.rollback();fail(409,"Mobile number already registered")
+        return safe_user(u,db)
     def login_account(x,request,response,db,administrator=False):
-        email=email_value(x.email)
         throttle(db,"login-ip:"+ip(request),60)
-        throttle(db,"login-account:"+email,12)
-        u=db.scalar(select(Account).where(Account.email==email))
-        try: valid=PH.verify(u.password if u else DUMMY,x.password)
-        except VerificationError: valid=False
-        if not u or not valid or u.role not in (*ROLES,"admin") or (u.role=="admin")!=administrator: fail(401,"Invalid email or password")
+        if bool(x.email.strip())==bool(x.mobile.strip()): fail(422,"Enter one email or mobile number")
+        if administrator and x.mobile: fail(422,"Administrator email required")
+        identifier=require_mobile(x.mobile) if x.mobile else email_value(x.email)
+        throttle(db,"login-account:"+identifier,12)
+        if x.mobile:
+            identity=db.scalar(select(BusinessLoginPhone).where(BusinessLoginPhone.phone==identifier))
+            # Legacy verified identities remain usable if encountered before backfill.
+            verified=None if identity else db.scalar(select(VerifiedPhone).where(VerifiedPhone.phone==identifier))
+            u=db.get(Account,(identity or verified).account_id) if identity or verified else None
+            if u and u.role!="business": u=None
+        else: u=db.scalar(select(Account).where(Account.email==identifier))
+        valid=password_valid(u,x.password)
+        if not u or not valid or u.role not in (*ROLES,"admin") or (u.role=="admin")!=administrator: fail(401,"Invalid email, mobile number or password")
         st=db.get(AccountState,u.id)
         if st and st.suspended: fail(403,"Account suspended")
         if u.role=="admin":
@@ -807,12 +916,15 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     @app.get(P+"/admin/users")
     def users(q:str="",limit:int=100,offset:int=0,u:Account=Depends(admin),db:Session=Depends(db_dep)):
         stmt=select(Account).where(Account.role!=GUEST_ENTRY_ROLE)
-        if q.strip(): stmt=stmt.where((Account.email.contains(q[:100],autoescape=True))|(Account.name.contains(q[:100],autoescape=True)))
+        if q.strip():
+            search=q.strip()[:100]; digits=re.sub(r"[^0-9]","",search)
+            mobile_match=Account.id.in_(select(BusinessLoginPhone.account_id).where(BusinessLoginPhone.phone.contains(digits,autoescape=True))) if digits and re.fullmatch(r"[0-9+() -]+",search) else False
+            stmt=stmt.where((Account.email.contains(search,autoescape=True))|(Account.name.contains(search,autoescape=True))|mobile_match)
         rows=db.scalars(stmt.order_by(Account.created.desc(),Account.id).offset(max(0,offset)).limit(min(max(1,limit),100)))
         out=[]
         for x in rows:
             st=db.get(AccountState,x.id)
-            out.append({"id":x.id,"name":x.name,"email":x.email,"role":x.role,"created":x.created,"suspended":bool(st and st.suspended),"email_verified":bool(st and st.email_verified),"phone_verified":db.get(VerifiedPhone,x.id) is not None})
+            out.append({"id":x.id,"name":x.name,"email":private_email(x.email),"mobile":account_mobile(db,x),"role":x.role,"created":x.created,"suspended":bool(st and st.suspended),"email_verified":bool(st and st.email_verified),"phone_verified":db.get(VerifiedPhone,x.id) is not None})
         return out
     @app.put(P+"/admin/users/{id}")
     def user_decision(id:str,x:AccountDecision,u:Account=Depends(admin),db:Session=Depends(db_dep)):
@@ -916,6 +1028,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if len(rows)>5000: fail(503,"Catalog exceeds snapshot limit; use paginated public endpoints")
         return {"records":[public(r,db) for r in rows],"settings":settings_data(db)}
     def token_mail(db,u,purpose):
+        if not private_email(u.email): return False
         token=secrets.token_urlsafe(40)
         db.execute(delete(MailToken).where(MailToken.account_id==u.id,MailToken.purpose==purpose))
         db.add(MailToken(token_hash=digest(token),account_id=u.id,purpose=purpose,expires=now()+1800));db.commit()
@@ -926,6 +1039,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     @app.post(P+"/auth/request-email-verification")
     def request_verify(request:Request,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         throttle(db,"verify-email:"+u.id,4,3600)
+        if not private_email(u.email): fail(422,"No email address added to this account")
         if not mailer.enabled(): fail(503,"Email delivery not configured")
         if not token_mail(db,u,"verify"): fail(503,"Email delivery unavailable")
         return {"ok":True}
@@ -933,7 +1047,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r=db.scalar(select(MailToken).where(MailToken.token_hash==digest(token)).with_for_update())
         if not r or r.purpose!=purpose or r.expires<=now(): fail(400,"Invalid or expired link")
         u=db.get(Account,r.account_id)
-        if not u or u.role==GUEST_ENTRY_ROLE or not active(db,u.id): fail(400,"Invalid or expired link")
+        if not u or u.role==GUEST_ENTRY_ROLE or not private_email(u.email) or not active(db,u.id): fail(400,"Invalid or expired link")
         db.delete(r)
         return u
     @app.post(P+"/auth/verify-email")
@@ -957,6 +1071,35 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         db.execute(delete(LoginSession).where(LoginSession.account_id==u.id))
         db.execute(delete(MailToken).where(MailToken.account_id==u.id,MailToken.purpose=="reset"))
         db.commit();return {"ok":True}
+    @app.post(P+"/auth/reset-mobile-password")
+    def reset_mobile_password(x:MobileReset,request:Request,db:Session=Depends(db_dep)):
+        throttle(db,"mobile-reset-ip:"+ip(request),10,3600)
+        phone=require_mobile(x.mobile)
+        throttle(db,"mobile-reset:"+phone,4,3600)
+        firebase_uid,proved,auth_time=verified_claims(x.firebase_token,phone_verifier,include_auth_time=True)
+        if proved!=phone: fail(401,"Mobile verification does not match")
+        v=db.scalar(select(VerifiedPhone).where(VerifiedPhone.phone==phone,VerifiedPhone.firebase_uid==firebase_uid))
+        if not v: fail(400,"Mobile recovery is not available for this account. Contact support.")
+        u=db.scalar(select(Account).where(Account.id==v.account_id).with_for_update())
+        if not u or u.role!="business" or not active(db,u.id) or account_mobile(db,u)!=phone:
+            fail(400,"Mobile recovery is not available for this account. Contact support.")
+        # Consume one verified authentication event, not merely one refreshable ID token.
+        proof_key=digest(firebase_uid+":"+phone+":"+str(auth_time))
+        if db.get(UsedPhoneReset,proof_key): fail(400,"Request a new OTP to reset your password")
+        db.add(UsedPhoneReset(token_hash=proof_key,expires=now()+86400))
+        u.password=PH.hash(x.password);clear_password_sessions(db,u)
+        try: db.commit()
+        except IntegrityError: db.rollback();fail(400,"Request a new OTP to reset your password")
+        return {"ok":True}
+    @app.post(P+"/auth/change-password")
+    def change_password(x:ChangePassword,response:Response,request:Request,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        if u.role!="business": fail(403,"Business account required")
+        throttle(db,"change-password:"+u.id,8,3600)
+        u=db.scalar(select(Account).where(Account.id==u.id).with_for_update())
+        if not password_valid(u,x.current_password): fail(401,"Incorrect password")
+        u.password=PH.hash(x.password);clear_password_sessions(db,u)
+        start_session(db,u,response,request)
+        return {"ok":True}
     @app.get(P+"/creators/{id}/followers")
     def follower_count(id:str,db:Session=Depends(db_dep)):
         r=db.get(Record,id)
@@ -1170,7 +1313,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         for r in db.scalars(select(Record).where(Record.owner_id==u.id).with_for_update()):
             r.published=None;r.published_media_id=None;r.published_destination_id=None;r.draft={"title":"Deleted account listing"};r.status="archived";r.review_note="Account deleted";r.version+=1;r.updated=now()
         db.execute(delete(SuggestionDetails).where(SuggestionDetails.suggestion_id.in_(select(Suggestion.id).where(Suggestion.author_id==u.id))))
-        for model,col in [(LoginSession,LoginSession.account_id),(MailToken,MailToken.account_id),(VerifiedPhone,VerifiedPhone.account_id),(Journey,Journey.account_id),(CreatorFollow,CreatorFollow.account_id),(Review,Review.author_id),(Suggestion,Suggestion.author_id),(Notice,Notice.account_id)]:
+        for model,col in [(LoginSession,LoginSession.account_id),(MailToken,MailToken.account_id),(VerifiedPhone,VerifiedPhone.account_id),(BusinessLoginPhone,BusinessLoginPhone.account_id),(Journey,Journey.account_id),(CreatorFollow,CreatorFollow.account_id),(Review,Review.author_id),(Suggestion,Suggestion.author_id),(Notice,Notice.account_id)]:
             db.execute(delete(model).where(col==u.id))
         db.execute(delete(Inquiry).where((Inquiry.sender_id==u.id)|(Inquiry.recipient_id==u.id)))
         # Keep only shared media still referenced by another published/draft record.

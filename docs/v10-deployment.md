@@ -15,7 +15,7 @@ python -m backend.manage migrate
 python -m backend.manage seed
 python -m backend.manage admin
 ```
-migrate creates the initial V10 schema (not a versioned upgrade migration). seed adds 100 starter records as drafts, idempotently; it never overwrites or publishes. Admin creation is interactive; no default credentials or public admin registration. Run the CLI as the service user with permission to read the environment.
+migrate creates missing schema tables and, since V11.16, idempotently links previously SMS-verified business mobiles to their existing accounts. It does not infer login mobile numbers from public business contacts. seed adds 100 starter records as drafts, idempotently; it never overwrites or publishes. Admin creation is interactive; no default credentials or public admin registration. Run the CLI as the service user with permission to read the environment.
 
 ## 2. Stage only public files
 ```bash

@@ -160,7 +160,7 @@ def install(app,P,db_dep,actor,admin,throttle,ip,admin_event,start_session,safe_
         if "@" in public_credit or re.search(r"\d{7,}",public_credit): fail(422,"Use a display name, not contact details, for public photo credit")
         if x.create_account:
             if u: fail(422,"You are already signed in")
-            if len(x.password)<12 or x.policy_version!=legal.VERSION or email==GUEST_ENTRY_EMAIL:
+            if len(x.password)<12 or x.policy_version!=legal.VERSION or email.endswith(".invalid"):
                 fail(422,"Use at least 12 password characters and accept the current account terms")
         elif x.password or x.policy_version:
             fail(422,"Account details require opting in to account creation")

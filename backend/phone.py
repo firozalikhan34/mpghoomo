@@ -38,7 +38,7 @@ def verify_firebase(token):
     except Exception:
         raise HTTPException(503, "Mobile verification service unavailable.")
 
-def verified_claims(token, verifier=verify_firebase):
+def verified_claims(token, verifier=verify_firebase, include_auth_time=False):
     if not isinstance(token, str) or not 10 <= len(token) <= 8192:
         raise HTTPException(422, "Complete mobile OTP verification")
     claims = verifier(token)
@@ -50,4 +50,4 @@ def verified_claims(token, verifier=verify_firebase):
         or claims.get("firebase", {}).get("sign_in_provider") != "phone"
         or not isinstance(auth_time, int) or not 0 <= int(time.time())-auth_time <= 600):
         raise HTTPException(401, "A recent Indian mobile OTP verification is required.")
-    return uid, phone
+    return (uid, phone, auth_time) if include_auth_time else (uid, phone)

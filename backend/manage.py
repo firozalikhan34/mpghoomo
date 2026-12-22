@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 from sqlalchemy import select, delete
-from .api import app, Base, Account, Record, RateBucket, LoginSession, MailToken, SupportTicket, AdminMFA, PH, EMAIL, TYPES, FIELDS, uid, now
+from .api import app, Base, Account, Record, RateBucket, LoginSession, MailToken, UsedPhoneReset, SupportTicket, AdminMFA, PH, EMAIL, TYPES, FIELDS, uid, now, reserved_email, migrate_business_login_phones
 import secrets
 
 def main():
@@ -16,12 +16,11 @@ def main():
         from .preflight import report
         report(app);return
     if cmd=="migrate":
-        # Initial schema only. Later releases require versioned migrations.
-        Base.metadata.create_all(app.state.engine); print("V10 schema initialized"); return
+        migrate_business_login_phones(app.state.engine); print("Schema initialized; existing verified business mobiles linked"); return
     with app.state.factory() as db:
         if cmd=="admin":
             email=input("Administrator email: ").strip().lower()
-            if not EMAIL.fullmatch(email) or db.scalar(select(Account).where(Account.email==email)): raise SystemExit("Invalid or existing email")
+            if not EMAIL.fullmatch(email) or reserved_email(email) or db.scalar(select(Account).where(Account.email==email)): raise SystemExit("Invalid or existing email")
             password=getpass.getpass("Password (12+ characters): ")
             if not 12<=len(password)<=128 or password!=getpass.getpass("Confirm: "): raise SystemExit("Password mismatch or invalid length")
             db.add(Account(id=uid(),email=email,password=PH.hash(password),name="Administrator",role="admin",invite_code=secrets.token_hex(12),referred_by=None,created=now()))
@@ -68,6 +67,7 @@ def main():
             db.execute(delete(LoginSession).where(LoginSession.expires<=now()))
             db.execute(delete(RateBucket).where(RateBucket.expires<=now()))
             db.execute(delete(MailToken).where(MailToken.expires<=now()))
+            db.execute(delete(UsedPhoneReset).where(UsedPhoneReset.expires<=now()))
             db.execute(delete(SupportTicket).where(SupportTicket.status=="closed",SupportTicket.closed<now()-90*86400))
             db.commit(); print("Expired sessions and rate buckets removed")
         else: raise SystemExit("Use migrate, admin, mfa, seed, publish-starter, publish-district-catalog, publish-district-photos, reconcile, prune or preflight")

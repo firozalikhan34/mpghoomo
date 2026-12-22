@@ -1,5 +1,17 @@
 // Human-reviewed UI vocabulary; user-supplied text is never machine translated.
 export const translations = {
+  "Mobile number *": "मोबाइल नंबर *",
+  "Email (optional)": "ईमेल (वैकल्पिक)",
+  "Create password": "पासवर्ड बनाएँ",
+  "Mobile number or email": "मोबाइल नंबर या ईमेल",
+  "Register a business using mobile": "मोबाइल से व्यवसाय पंजीकृत करें",
+  "Recover with mobile": "मोबाइल से पासवर्ड वापस पाएँ",
+  "Link your mobile number": "अपना मोबाइल नंबर जोड़ें",
+  "Link mobile number": "मोबाइल नंबर जोड़ें",
+  "Reset password with mobile": "मोबाइल से पासवर्ड रीसेट करें",
+  "Change password": "पासवर्ड बदलें",
+  "Current password": "वर्तमान पासवर्ड",
+  "New password": "नया पासवर्ड",
   "Contact & location": "संपर्क और पता",
   "PLAN YOUR VISIT": "यात्रा की योजना",
   "Address": "पता",

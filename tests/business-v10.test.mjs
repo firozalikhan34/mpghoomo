@@ -38,3 +38,6 @@ test("catalogue editor has plain fields and verified booking controls",()=>{
  const pub={id:r.id,data:r.data,inquiry_enabled:true,booking_enabled:false};
  assert.equal(bookingLinks(pub),"");assert.match(bookingLinks({...pub,booking_enabled:true}),/Check availability/);
 });
+
+import {mobileNational,phoneMarkup} from "../live/phone.mjs";
+test("business signup requires a private mobile even without SMS, with optional email",()=>{const html=businessRegistration([{id:"kalakund",data:{title:"Kalakund",district:"Indore"}}],"kalakund",{required:false,configured:false});assert.match(html,/name="mobile"[^>]*required/);assert.match(html,/Email \(optional\)/);assert.doesNotMatch(html,/name="email"[^>]*required/);assert.equal(mobileNational("+91 98765 43210"),"9876543210");assert.equal(mobileNational("919876543210"),"9876543210");assert.match(phoneMarkup({required:true,configured:true,initial:"+919876543210",locked:true}),/value="9876543210" readonly/);assert.doesNotMatch(businessAccount({name:"Vendor",mobile:"+919876543210",email:"",phone_verified:false}),/data-verify-email/);assert.match(businessAccount({name:"Legacy",email:"legacy@example.test",business_phone_required:false}),/id="l-link-mobile"/);});
