@@ -31,9 +31,18 @@ try{
  assert.equal(await page.locator(".mp-reels .d-reel").count(),6);
  for(const [width,slots] of [[1365,6],[1100,5],[850,4],[650,3],[390,2]]){
   await page.setViewportSize({width,height:900});
-  const shelf=await page.locator(".mp-reels .d-reels").evaluate(track=>{const card=track.querySelector(".d-reel"),gap=parseFloat(getComputedStyle(track).columnGap);return {width:track.clientWidth,card:card.getBoundingClientRect().width,gap,height:card.getBoundingClientRect().height};});
+  const shelf=await page.locator(".mp-reels .d-reels").evaluate(track=>{
+   const card=track.querySelector(".d-reel"),gap=parseFloat(getComputedStyle(track).columnGap),image=card.querySelector("img"),copy=card.querySelector(".d-reel-copy");
+   const bounds=card.getBoundingClientRect(),picture=image.getBoundingClientRect(),overlay=copy.getBoundingClientRect();
+   return {width:track.clientWidth,card:bounds.width,gap,height:bounds.height,imageWidth:picture.width,imageHeight:picture.height,fit:getComputedStyle(image).objectFit,overlay:getComputedStyle(copy).position,overlayBackground:getComputedStyle(copy).backgroundColor,overlayBottom:bounds.bottom-overlay.bottom,overlayTop:overlay.top-bounds.top};
+  });
   assert.ok(Math.abs((shelf.width+shelf.gap)/(shelf.card+shelf.gap)-slots)<.08,"Compact reel shelf at "+width+": "+JSON.stringify(shelf));
   assert.ok(shelf.height<340,"Compact reel card height at "+width);
+  assert.ok(Math.abs(shelf.card-shelf.imageWidth)<=5&&Math.abs(shelf.height-shelf.imageHeight)<=5,"Full-height thumbnail at "+width);
+  assert.equal(shelf.fit,"cover");
+  assert.equal(shelf.overlay,"absolute");
+  assert.equal(shelf.overlayBackground,"rgba(0, 0, 0, 0)");
+  assert.ok(shelf.overlayBottom>=0&&shelf.overlayBottom<=3&&shelf.overlayTop>=0,"Text stays inside bottom overlay at "+width);
  }
  for(const width of [1365,768,390]){
   await page.setViewportSize({width,height:900});
