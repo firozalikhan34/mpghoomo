@@ -66,17 +66,17 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
     def payment_provider(r):
         if r.method!="online":return "manual"
         return "Cashfree" if cashfree.handles(r) else "Razorpay"
-    def payment_credentials(r):
-        return cashfree.credentials(r.offer_id.split(":",1)[-1]) if cashfree.handles(r) else gateway.credentials(scope(r))
-    def refund_confirmed(r):
-        return cashfree.refund_confirmed(r) if cashfree.handles(r) else gateway.refund_confirmed(scope(r),r)
+    def payment_credentials(db,r):
+        return cashfree.credentials(cashfree.order_mode(r),db=db,revision=cashfree.order_revision(r),legacy=True) if cashfree.handles(r) else gateway.credentials(scope(r))
+    def refund_confirmed(db,r):
+        return cashfree.refund_confirmed(r,db) if cashfree.handles(r) else gateway.refund_confirmed(scope(r),r)
     def ensure_payment(db,r,create=False):
         if cashfree.handles(r):return cashfree.ensure(db,r,origin,create)
         # Preserve pre-switch payment reconciliation, but never issue a new
         # Razorpay payment link for local sponsorships.
         return gateway.ensure(scope(r),r,origin,create=create and r.kind!="local_ad")
-    def cancel_payment(r):
-        if cashfree.handles(r):return cashfree.cancel(r)
+    def cancel_payment(db,r):
+        if cashfree.handles(r):return cashfree.cancel(r,db)
         return gateway.call(scope(r),"payment_links/"+r.provider_id+"/cancel","POST",{})
     def jsonrow(r,u):
         return {"id":r.id,"kind":r.kind,"title":r.title,"record_id":r.record_id,"offer_id":r.offer_id,"start":r.start,"end":r.end,"quantity":r.quantity,"guests":r.guests,"amount":r.amount,"method":r.method,"provider":payment_provider(r),"status":r.status,"payment_url":r.payment_url if u.id==r.buyer_id and r.status=="payment_pending" else "","seller":u.id==r.seller_id,"buyer":u.id==r.buyer_id,"payment_id":r.payment_id if u.role=="admin" or u.id==r.buyer_id or u.id==r.seller_id else "","created":r.created}
@@ -119,9 +119,9 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
             r.payment_id=captured[0]["payment_id"]
             if r.status in {"cancel_requested","refund_required","cancelled","expired"}:
                 transition(db,r,"refund_required")
-                if refund_confirmed(r): transition(db,r,"refunded")
+                if refund_confirmed(db,r): transition(db,r,"refunded")
             elif r.status!="completed":
-                if r.status=="paid" and refund_confirmed(r): transition(db,r,"refunded")
+                if r.status=="paid" and refund_confirmed(db,r): transition(db,r,"refunded")
                 else: transition(db,r,"paid")
         elif status in {"expired","cancelled"} and paid==0 and not r.payment_id:
             transition(db,r,"expired" if status=="expired" else "cancelled")
@@ -133,7 +133,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
         if not create and not r.attempted and not r.provider_id:
             if r.expires<=now(): transition(db,r,"expired")
             return
-        if r.status=="refund_required" and refund_confirmed(r):
+        if r.status=="refund_required" and refund_confirmed(db,r):
             transition(db,r,"refunded");return
         result=ensure_payment(db,r,create=create and r.status=="payment_pending" and r.expires>now()+300)
         if result is not None:
@@ -224,7 +224,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
         if a=="pay":
             if u.id!=r.buyer_id or r.method!="online" or r.status!="payment_pending": fail(409,"Payment is not available")
             if r.kind=="local_ad" and not cashfree.handles(r):fail(409,"Previous Razorpay invoice: cancel or reconcile it before creating a new Cashfree sponsorship")
-            if not payment_credentials(r): fail(503,"Online payment not configured")
+            if not payment_credentials(db,r): fail(503,"Online payment not configured")
             if not r.attempted:
                 r.attempted=True;db.commit();r=lock_order(db,id,u)
                 if r.status!="payment_pending": fail(409,"Order no longer payable")
@@ -243,7 +243,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
                 else:
                     sync(db,r,result)
                     if r.status=="payment_pending":
-                        result=cancel_payment(r)
+                        result=cancel_payment(db,r)
                         sync(db,r,result)
                     elif r.status=="paid": transition(db,r,"refund_required")
             elif r.status=="paid": transition(db,r,"refund_required")

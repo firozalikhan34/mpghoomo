@@ -1061,7 +1061,7 @@ def test_local_sponsorship_manual_receipts_capacity_rotation_eligibility(instanc
     from backend.api import LocalSponsorship
     from backend import cashfree
     app,c=instance;login_admin(c)
-    monkeypatch.setattr(cashfree,"credentials",lambda expected=None:None)
+    monkeypatch.setattr(cashfree,"credentials",lambda expected=None,**kwargs:None)
     d=publish(c,dest(c,"Choral test"));other_dest=publish(c,dest(c,"Mandu test"))
     with client(app) as b,client(app) as stranger,client(app) as guest:
         reg(b,"business","sponsor-owner@example.test",destination=d["id"],token="test-phone-111111111")
@@ -1140,7 +1140,7 @@ def test_local_sponsorship_online_server_verified_activation(instance,monkeypatc
         monkeypatch.setattr(gateway,"ensure",forbidden)
         state={"created":False,"paid":False,"wrong":False,"refund":False,"duplicate":False,"cancelled":False,"captures":True}
         creations=[]
-        def provider(row,path,method="GET",data=None,allow_missing=False):
+        def provider(row,path,method="GET",data=None,allow_missing=False,**kwargs):
             assert cashfree.handles(row) and row.offer_id=="cashfree:sandbox"
             if path=="links" and method=="POST":
                 assert data["link_id"]==row.id and data["link_amount"]==799 and data["link_currency"]=="INR"
@@ -1213,3 +1213,85 @@ def test_local_sponsorship_online_server_verified_activation(instance,monkeypatc
             order=db.get(Order,pending["id"]);order.offer_id="";db.commit()
         assert b.post(path,json={"action":"pay"}).status_code==409
         assert b.post(path,json={"action":"cancel"}).json()["status"]=="cancelled"
+
+def test_admin_website_settings_logo_and_contact(instance):
+    app,c=instance;login_admin(c)
+    with client(app) as guest,client(app) as member:
+        reg(member,"traveler","settings-visitor@example.test")
+        path=P+"/admin/settings"
+        payload={"data":{"contact_email":"support@example.test","contact_phone":"9876543210","contact_whatsapp":"+919876543211","operator_name":"Example operator","operator_address":"Indore"}}
+        assert guest.put(path,json=payload).status_code==401
+        assert member.put(path,json=payload).status_code==403
+        assert c.put(path,json={"data":{"contact_phone":"123"}}).status_code==422
+        assert c.put(path,json=payload).status_code==200
+        d=guest.get(P+"/public-settings").json()
+        assert d["contact_phone"]=="+919876543210" and d["contact_whatsapp"]=="+919876543211"
+        assert "tel:+919876543210" in guest.get("/contact.html").text
+        assert "https://wa.me/919876543211" in guest.get("/contact.html").text
+        buf=io.BytesIO();Image.new("RGBA",(480,120),(10,70,40,100)).save(buf,format="PNG")
+        headers={"Origin":ORIGIN,"Content-Type":"image/png"}
+        assert member.post(P+"/admin/site-logo",content=buf.getvalue(),headers=headers).status_code==403
+        assert c.post(P+"/admin/site-logo",content=b"not an image",headers=headers).status_code==422
+        assert guest.get(P+"/site-logo").status_code==404
+        response=c.post(P+"/admin/site-logo",content=buf.getvalue(),headers=headers)
+        assert response.status_code==201,response.text
+        result=guest.get(P+"/site-logo")
+        assert result.status_code==200 and result.headers["content-type"]=="image/png"
+        with Image.open(io.BytesIO(result.content)) as image:
+            assert image.mode=="RGBA" and image.size==(480,120)
+        assert guest.get(P+"/catalog").json()["settings"]["logo"]=="/api/v1/site-logo"
+        for url in ["/destinations/","/guides/","/contact.html"]:
+            assert 'src="/api/v1/site-logo"' in guest.get(url).text
+        assert c.put(path,json={"data":{"logo":""}}).status_code==200
+        assert guest.get(P+"/site-logo").status_code==404
+        assert guest.get(P+"/public-settings").json()["contact_phone"]=="+919876543210"
+
+def test_admin_cashfree_keys_are_write_only_encrypted_and_versioned(instance,monkeypatch):
+    from backend import cashfree
+    from backend.api import SiteSetting,Order
+    from backend.payment_settings import CONFIG,KEY_PREFIX
+    app,c=instance;login_admin(c)
+    monkeypatch.setenv("APP_ENV","development")
+    monkeypatch.setenv("CASHFREE_ENABLED","0")
+    path=P+"/admin/cashfree-settings"
+    raw={"mode":"sandbox","enabled":True,"live_approved":False,"app_id":"example-admin-app","secret_key":"example-admin-secret","password":PW}
+    with client(app) as guest,client(app) as member:
+        reg(member,"traveler","nonadmin@example.test")
+        assert guest.get(path).status_code==401
+        assert member.get(path).status_code==403
+        assert member.put(path,json=raw).status_code==403
+        assert c.put(path,json={**raw,"password":"incorrect"}).status_code==401
+        assert c.put(path,json={**raw,"secret_key":""}).status_code==422
+        assert c.put(path,json={**raw,"mode":"production"}).status_code==422
+        r=c.put(path,json=raw);assert r.status_code==200,r.text
+        assert r.json()["configured"] and r.json()["has_keys"]
+        for url in [path,P+"/admin/operations",P+"/public-settings",P+"/catalog"]:
+            body=c.get(url).text
+            assert raw["secret_key"] not in body and raw["app_id"] not in body
+        with app.state.factory() as db:
+            cfg=db.get(SiteSetting,CONFIG).value;rev=cfg["revision"]
+            stored=db.get(SiteSetting,KEY_PREFIX+rev).value
+            assert "ciphertext" in stored and raw["secret_key"] not in str(stored)
+            assert cashfree.credentials(db=db)==("sandbox",raw["app_id"],raw["secret_key"])
+            assert cashfree.marker(db)=="cashfree:sandbox:"+rev
+        d=publish(c,dest(c,"Configured Cashfree destination"))
+        with client(app) as b:
+            reg(b,"business","configured-cashfree@example.test",destination=d["id"],token="test-phone-111111111")
+            record=b.get(P+"/records").json()[0];record=decision(b,record,"submit");record=decision(c,record,"approve")
+            assert b.get(P+"/sponsorships").json()["online"] is True
+            order=b.post(P+"/sponsorships",json={"record_id":record["id"],"package":"15d","expected_amount":9900,"request_id":uid()})
+            assert order.status_code==201,order.text
+            oid=order.json()["id"]
+            with app.state.factory() as db:
+                saved=db.get(Order,oid);assert cashfree.order_revision(saved)==rev
+            r=c.put(path,json={**raw,"app_id":"rotated-admin-app","secret_key":"rotated-admin-secret"})
+            assert r.status_code==200,r.text
+            with app.state.factory() as db:
+                assert cashfree.credentials(db=db)==("sandbox","rotated-admin-app","rotated-admin-secret")
+                assert cashfree.credentials("sandbox",db=db,revision=rev,legacy=True)==("sandbox",raw["app_id"],raw["secret_key"])
+            r=c.put(path,json={**raw,"enabled":False,"app_id":"","secret_key":""})
+            assert r.status_code==200 and not r.json()["configured"] and r.json()["has_keys"]
+            assert b.get(P+"/sponsorships").json()["online"] is False
+            with app.state.factory() as db:
+                assert cashfree.credentials(db=db) is None
+                assert cashfree.credentials("sandbox",db=db,revision=rev,legacy=True)==("sandbox",raw["app_id"],raw["secret_key"])

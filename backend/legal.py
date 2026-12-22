@@ -22,10 +22,15 @@ def render(origin,d,kind):
     identity=""
     if kind in {"about","contact","privacy","terms","refund-policy","disclaimer"}:
         identity='<section class="g9-panel trust-note"><h2>Operator & support</h2><p><strong>Operator:</strong> '+e(d.get("operator_name") or "Not yet configured")+'<br><strong>Address:</strong> '+e(d.get("operator_address") or "Not yet configured")+'<br><strong>Contact:</strong> '+(seo.link("mailto:"+d["contact_email"],d["contact_email"]) if d.get("contact_email") else "Use the private contact form")+'</p>'+seo.link("/contact.html","Contact / grievance channel")+(('<p><strong>Launch notice:</strong> actual operator details and legal review must be completed before public launch.</p>') if not complete else "")+'</section>'
+    if identity:
+        contact=[]
+        if d.get("contact_phone"):contact.append(seo.link("tel:"+d["contact_phone"],"Call "+d["contact_phone"]))
+        if d.get("contact_whatsapp"):contact.append(seo.link("https://wa.me/"+d["contact_whatsapp"].lstrip("+"),"WhatsApp "+d["contact_whatsapp"]))
+        if contact:identity=identity.replace("</section>",'<p>'+" · ".join(contact)+'</p></section>')
     controls=""
     if kind=="cookies":
         controls='<section class="g9-panel"><h2>Manage optional preferences</h2><button type="button" class="g9-btn g9-outline" data-disable-ads>Turn off optional Google ads</button> <button type="button" class="g9-btn g9-outline" data-disable-metrics>Turn off optional usage counts</button><p id="trust-status" role="status"></p></section>'
     if kind=="contact": controls=support_form()
     body='<div class="trust-wrap"><nav class="g9-crumb" aria-label="Breadcrumb">'+seo.link("/","Home")+' / <span aria-current="page">'+e(p["title"])+'</span></nav><div class="trust-heading"><p class="g9-label">'+e(p["group"].upper())+' · MPGHOOMO</p><h1>'+e(p["title"])+'</h1><p class="trust-lead">'+e(p["desc"])+'</p><p class="g9-small">Content version · '+e(VERSION)+'</p></div>'+identity+'<div class="trust-layout"><article class="g9-panel trust-article">'+''.join('<section><h2>'+e(h)+'</h2><p>'+e(v)+'</p></section>' for h,v in p["sections"])+'</article><aside class="g9-panel trust-aside"><h2>Useful links</h2><nav>'+''.join(seo.link(href(path),label) for path,label in p["links"])+'</nav><h3>MPGhoomo</h3>'+footer()+'</aside></div>'+controls+'</div>'
     if controls: body+='<script type="module" src="/trust-controls.mjs"></script>'
-    return seo.guide(origin,"/"+kind+".html",p["title"],p["desc"],body)
+    return seo.guide(origin,"/"+kind+".html",p["title"],p["desc"],body,settings=d)

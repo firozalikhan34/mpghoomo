@@ -132,12 +132,12 @@ def install(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret):
             # A receipt can fund only one package. Cash receipts also need a unique reference.
             if db.scalar(select(S.order_id).where(S.manual_reference==reference.casefold())):fail(409,"Manual receipt reference already recorded")
         else:
-            if not cashfree.credentials():fail(503,"Cashfree payments are not configured. Contact sponsorship support.")
+            if not cashfree.credentials(db=db):fail(503,"Cashfree payments are not configured. Contact sponsorship support.")
             # Existing email-only businesses can link their private mobile before paying.
             from .api import BusinessLoginPhone, VerifiedPhone
             if not db.get(BusinessLoginPhone,r.owner_id) and not db.get(VerifiedPhone,r.owner_id):fail(422,"Link your mobile in Account settings before online payment, or contact support")
             reference=""
-        o=Order(id=uid(),kind="local_ad",buyer_id=r.owner_id,seller_id=None,record_id=r.id,offer_id="" if manual else cashfree.marker(),title=(r.published["title"]+" — "+str(DURATIONS[x.package])+" days local sponsorship")[:500],
+        o=Order(id=uid(),kind="local_ad",buyer_id=r.owner_id,seller_id=None,record_id=r.id,offer_id="" if manual else cashfree.marker(db),title=(r.published["title"]+" — "+str(DURATIONS[x.package])+" days local sponsorship")[:500],
             start="",end="",quantity=1,guests=0,amount=amount,method=x.method if manual else "online",status="paid" if manual else "payment_pending",request_id=x.request_id,
             attempted=False,provider_id="",payment_id=reference,payment_url="",expires=t+1800,created=t,updated=t)
         db.add(o);db.flush()
@@ -168,7 +168,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret):
         q=select(S,Order).join(Order,Order.id==S.order_id).where(Order.buyer_id==u.id)
         if record_id:q=q.where(S.record_id==record_id)
         rows=db.execute(q.order_by(Order.created.desc(),Order.id).limit(200)).all()
-        return {"packages":[{"id":k,"days":v,"amount":cfg["prices"][k]} for k,v in DURATIONS.items()],"support_phone":cfg["support_phone"],"online":bool(cashfree.credentials()),"provider":"Cashfree","businesses":choices,"campaigns":[serialize(db,c,o,db.get(Record,c.record_id)) for c,o in rows]}
+        return {"packages":[{"id":k,"days":v,"amount":cfg["prices"][k]} for k,v in DURATIONS.items()],"support_phone":cfg["support_phone"] or ((site.value if (site:=db.get(SiteSetting,"site")) else {}).get("contact_phone","")),"online":bool(cashfree.credentials(db=db)),"provider":"Cashfree","businesses":choices,"campaigns":[serialize(db,c,o,db.get(Record,c.record_id)) for c,o in rows]}
     @app.post(P+"/sponsorships",status_code=201)
     def purchase(x:Purchase,u=Depends(actor),db=Depends(db_dep)):return buy(db,u,x)
     @app.get(P+"/admin/sponsorships")
@@ -187,7 +187,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret):
             group["held"].add(c.record_id)
             if campaign_state(db,c,o,db.get(Record,c.record_id))=="active":group["active"].add(c.record_id)
         counts=[{**g,"held":len(g["held"]),"active":len(g["active"])} for g in summary.values()]
-        return {"settings":cfg,"payment_provider":"Cashfree","payment_configured":bool(cashfree.credentials()),"payment_mode":cashfree.mode(),"businesses":choices,"destination_summary":sorted(counts,key=lambda x:x["destination"]),"campaigns":[serialize(db,c,o,db.get(Record,c.record_id),True) for c,o in rows],
+        return {"settings":cfg,"payment_provider":"Cashfree","payment_configured":bool(cashfree.credentials(db=db)),"payment_mode":cashfree.mode(db),"businesses":choices,"destination_summary":sorted(counts,key=lambda x:x["destination"]),"campaigns":[serialize(db,c,o,db.get(Record,c.record_id),True) for c,o in rows],
             "gross_paid":db.scalar(select(func.coalesce(func.sum(Order.amount),0)).where(Order.kind=="local_ad",Order.status=="paid")) or 0}
     @app.put(P+"/admin/sponsorship-settings")
     def save_settings(x:Settings,u=Depends(admin),db=Depends(db_dep)):

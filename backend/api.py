@@ -1,5 +1,6 @@
 """V10 API. Same-origin session cookies; database-backed draft/published revisions."""
 import hashlib
+import base64
 import hmac
 import io
 import os
@@ -524,7 +525,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     if database_url.startswith("sqlite"):
         @event.listens_for(engine, "connect")
         def sqlite_fk(conn, _): conn.execute("PRAGMA foreign_keys=ON")
-    factory = sessionmaker(engine, expire_on_commit=False)
+    factory = sessionmaker(engine, expire_on_commit=False,info={"payment_settings_secret":secret})
     @asynccontextmanager
     async def lifespan(app):
         # Explicit migration command for production; local dev/test bootstrap only.
@@ -957,10 +958,11 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     @app.get(P+"/admin/operations")
     def operations(u:Account=Depends(admin),db:Session=Depends(db_dep)):
         return [{"id":x.id,"actor_id":x.actor_id,"target":x.target,"action":x.action,"note":x.note,"at":x.at} for x in db.scalars(select(AdminEvent).order_by(AdminEvent.at.desc(),AdminEvent.id).limit(200))]
-    defaults={"name":"MPGhoomo","tagline":"Feel Madhya Pradesh.","hindi":"घूमो दिल से.","contact_email":"","logo":"","hero_ids":[],"districts":[],"towns":[],"operator_name":"","operator_address":""}
+    defaults={"name":"MPGhoomo","tagline":"Feel Madhya Pradesh.","hindi":"घूमो दिल से.","contact_email":"","contact_phone":"","contact_whatsapp":"","logo":"","hero_ids":[],"districts":[],"towns":[],"operator_name":"","operator_address":""}
     def settings_data(db):
         st=db.get(SiteSetting,"site")
-        return {**defaults,**(st.value if st else {})}
+        stored=st.value if st else {}
+        return {k:stored.get(k,v) for k,v in defaults.items()}
     @app.get(P+"/public-settings")
     def site_settings(db:Session=Depends(db_dep)): return settings_data(db)
     @app.put(P+"/admin/settings")
@@ -971,7 +973,11 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
             d[k]=clean(d[k],n)
         if not d["name"]: fail(422,"Site name required")
         if d["contact_email"] and not EMAIL.fullmatch(d["contact_email"]): fail(422,"Invalid contact email")
-        d["logo"]=https(d["logo"])
+        for k in ("contact_phone","contact_whatsapp"):
+            d[k]=normalize_public_mobile(clean(d[k],30))
+        if d["logo"]=="/api/v1/site-logo":
+            if not db.get(SiteSetting,"site_logo"):fail(422,"Upload a logo first")
+        else:d["logo"]=https(d["logo"])
         for k,maxlen in [("hero_ids",8),("districts",100),("towns",500)]:
             if not isinstance(d[k],list) or len(d[k])>maxlen: fail(422,"Invalid list")
             d[k]=list(dict.fromkeys(clean(v,100) for v in d[k] if v))
@@ -982,6 +988,36 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if st: st.value=d
         else: db.add(SiteSetting(key="site",value=d))
         admin_event(db,u,"site","settings");db.commit();return d
+    @app.post(P+"/admin/site-logo",status_code=201)
+    async def upload_site_logo(request:Request,u:Account=Depends(admin),db:Session=Depends(db_dep)):
+        throttle(db,"site-logo:"+u.id,12,3600)
+        if request.headers.get("content-type","").split(";")[0] not in {"image/png","image/jpeg","image/webp"}:fail(415,"Use PNG, JPEG or WebP")
+        data=bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data)>IMAGE_LIMIT:fail(413,"Logo exceeds 3 MB")
+        try:
+            with Image.open(io.BytesIO(data)) as im:
+                if im.format not in {"PNG","JPEG","WEBP"} or im.width*im.height>12_000_000:fail(422,"Invalid logo image")
+                im=ImageOps.exif_transpose(im).convert("RGBA")
+                im.thumbnail((1200,480))
+                buf=io.BytesIO();im.save(buf,format="PNG",optimize=True)
+        except (OSError,ValueError,Image.DecompressionBombError):fail(422,"Invalid logo image")
+        st=db.get(SiteSetting,"site_logo")
+        value={"png":base64.b64encode(buf.getvalue()).decode()}
+        if st:st.value=value
+        else:db.add(SiteSetting(key="site_logo",value=value))
+        d=settings_data(db);d["logo"]="/api/v1/site-logo"
+        st=db.get(SiteSetting,"site")
+        if st:st.value=d
+        else:db.add(SiteSetting(key="site",value=d))
+        admin_event(db,u,"site","logo-upload");db.commit()
+        return {"logo":d["logo"]}
+    @app.get(P+"/site-logo")
+    def site_logo(db:Session=Depends(db_dep)):
+        st=db.get(SiteSetting,"site_logo")
+        if not st or settings_data(db)["logo"]!="/api/v1/site-logo":fail(404,"Logo not configured")
+        return Response(base64.b64decode(st.value["png"]),media_type="image/png")
     def adsense_config():
         publisher=os.getenv("ADSENSE_PUBLISHER","")
         slot=os.getenv("ADSENSE_SLOT","")
@@ -1215,25 +1251,25 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return [public(r,db) for r in db.scalars(select(Record).where(Record.kind=="destinations",Record.published.is_not(None)).order_by(Record.id))]
     @app.api_route("/destinations/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_directory(db:Session=Depends(db_dep)):
-        return seo.directory(origin,published_destinations(db))
+        return seo.directory(origin,published_destinations(db),settings=settings_data(db))
     @app.api_route("/destinations/{id}/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_detail(id:str,db:Session=Depends(db_dep)):
         r=db.get(Record,id)
         if not r or r.kind!="destinations" or r.published is None: fail(404,"Destination not found")
         rows=db.scalars(select(Record).where(Record.published_destination_id==id,Record.published.is_not(None),Record.kind!="ads"))
         from .sponsorship import rank_guide_children
-        return seo.destination(origin,public(r,db),rank_guide_children(db,id,[public(x,db) for x in rows],active))
+        return seo.destination(origin,public(r,db),rank_guide_children(db,id,[public(x,db) for x in rows],active),settings=settings_data(db))
     categories={"nature":"Nature","heritage":"Heritage","spiritual":"Spiritual","hidden-gems":"Hidden gems"}
     @app.api_route("/guides/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_guides(db:Session=Depends(db_dep)):
         body='<section class="g9-panel"><h1>MP travel guides</h1><div class="g9-nearby">'+''.join(seo.link("/guides/"+k+"/",v) for k,v in categories.items())+seo.link("/guides/near-indore/","Near Indore")+seo.link("/guides/near-bhopal/","Near Bhopal")+'</div></section>'
-        return seo.guide(origin,"/guides/","MP travel guides","Explore by interest.",body)
+        return seo.guide(origin,"/guides/","MP travel guides","Explore by interest.",body,settings=settings_data(db))
     @app.get("/guides/{kind}/",response_class=HTMLResponse,include_in_schema=False)
     def seo_collection(kind:str,db:Session=Depends(db_dep)):
         rows=published_destinations(db)
         if kind in categories:
             category=categories[kind]
-            return seo.directory(origin,[r for r in rows if r["data"].get("category")==category or (kind=="hidden-gems" and r["data"].get("hidden"))],category)
+            return seo.directory(origin,[r for r in rows if r["data"].get("category")==category or (kind=="hidden-gems" and r["data"].get("hidden"))],category,settings=settings_data(db))
         if kind not in {"near-indore","near-bhopal"}: fail(404,"Guide not found")
         from math import radians,sin,cos,asin,sqrt
         city,lat,lon=("Indore",22.7196,75.8577) if kind=="near-indore" else ("Bhopal",23.2599,77.4126)
@@ -1242,7 +1278,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
             a=sin(radians(x-lat)/2)**2+cos(radians(lat))*cos(radians(x))*sin(radians(y-lon)/2)**2
             return 6371*2*asin(sqrt(min(1,max(0,a))))
         nearby=sorted([r for r in rows if distance(r)<=100],key=distance)
-        return seo.guide(origin,"/guides/"+kind+"/","Places near "+city,"Published places within 100 km straight-line distance.",'<section class="g9-panel"><h1>Places near '+city+'</h1><p>Within 100 km straight-line distance; road distance may differ.</p></section>'+seo.cards(nearby))
+        return seo.guide(origin,"/guides/"+kind+"/","Places near "+city,"Published places within 100 km straight-line distance.",'<section class="g9-panel"><h1>Places near '+city+'</h1><p>Within 100 km straight-line distance; road distance may differ.</p></section>'+seo.cards(nearby),settings=settings_data(db))
     @app.api_route("/sitemap.xml",methods=["GET","HEAD"],include_in_schema=False)
     def sitemap(db:Session=Depends(db_dep)):
         paths=["/","/destinations/","/guides/"]+legal.paths()+["/guides/"+x+"/" for x in [*categories,"near-indore","near-bhopal"]]+["/destinations/"+r["id"]+"/" for r in published_destinations(db)]
@@ -1353,6 +1389,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,origin,admin_event)
     from .sponsorship import install as install_sponsorship
     install_sponsorship(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret)
+    from .payment_settings import install as install_payment_settings
+    install_payment_settings(app,P,db_dep,admin,throttle,admin_event,password_valid)
     return app
 
 app = create_app()

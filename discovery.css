@@ -26,3 +26,5 @@
 .mp-season-note{font-size:10px;line-height:1.45;color:#647568;margin:6px 0 0}
 @media(max-width:800px){.mp-season-head{flex-wrap:wrap;align-items:flex-start}.mp-season-meta{justify-content:flex-start;max-width:100%;width:100%;flex-shrink:1}.mp-season-bottom{flex-wrap:wrap;gap:6px 12px}}
 @media(max-width:640px){.mp-home .d-section.mp-season{padding-bottom:17px}.mp-season-meta{gap:7px}.mp-season-calendar{font-size:11px;min-height:34px;padding:7px 9px}.mp-season-calendar svg{width:15px;height:15px}.mp-season-more{font-size:11px;padding:8px 10px;min-height:34px}.mp-season-tip{font-size:11px}}
+
+.d-brand .site-custom-logo{width:auto;height:auto;max-width:min(180px,38vw);max-height:46px;object-fit:contain}.d-footer .site-custom-logo{background:#fbf7ec;border-radius:5px;padding:4px}

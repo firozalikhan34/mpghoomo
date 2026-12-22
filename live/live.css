@@ -133,3 +133,5 @@ footer nav{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}footer na
 .mp-local-sponsored{display:inline-block;background:#f3e5c9;color:#704c25;border:1px solid #caa76d;padding:4px 8px;border-radius:5px;font-size:11px;font-weight:700}
 .l-card[data-sponsor-ticket]{border-color:#caa76d}.mp-sponsor-contact{display:flex;gap:10px;margin-top:8px}.mp-sponsor-contact a{font-size:12px;color:#24513f;font-weight:700}
 @media(max-width:620px){.l-sponsor-packages{grid-template-columns:1fr}.l-sponsor-package{grid-template-columns:auto 1fr auto}.l-sponsor-package>span{grid-column:auto;font-size:22px}.l-sponsor-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.l-brand .site-custom-logo{width:auto;height:auto;max-width:min(180px,40vw);max-height:44px;object-fit:contain}
