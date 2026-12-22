@@ -1059,9 +1059,9 @@ def test_legacy_business_login_link_and_verified_phone_migration(instance,monkey
 
 def test_local_sponsorship_manual_receipts_capacity_rotation_eligibility(instance,monkeypatch):
     from backend.api import LocalSponsorship
-    from backend import gateway
+    from backend import cashfree
     app,c=instance;login_admin(c)
-    monkeypatch.setattr(gateway,"credentials",lambda scope:None)
+    monkeypatch.setattr(cashfree,"credentials",lambda expected=None:None)
     d=publish(c,dest(c,"Choral test"));other_dest=publish(c,dest(c,"Mandu test"))
     with client(app) as b,client(app) as stranger,client(app) as guest:
         reg(b,"business","sponsor-owner@example.test",destination=d["id"],token="test-phone-111111111")
@@ -1127,23 +1127,48 @@ def test_local_sponsorship_manual_receipts_capacity_rotation_eligibility(instanc
         assert guest.get(pub).json()==[]
 
 def test_local_sponsorship_online_server_verified_activation(instance,monkeypatch):
-    from backend import gateway
+    from backend import cashfree,gateway
+    from backend.api import Order
     app,c=instance;login_admin(c)
-    d=publish(c,dest(c,"Online sponsorship destination"))
+    d=publish(c,dest(c,"Cashfree sponsorship destination"))
     with client(app) as b,client(app) as guest:
-        reg(b,"business","online-sponsor@example.test",destination=d["id"],token="test-phone-333333333")
+        response=b.post(P+"/auth/register",json={"name":"Cashfree vendor","mobile":"9333333333","password":PW,"role":"business","firebase_token":"test-phone-333333333","business":{"title":"Vendor","category":"Local shop","destinationId":d["id"],"location":"Market"}})
+        assert response.status_code==201,response.text
         r=b.get(P+"/records").json()[0];r=decision(b,r,"submit");r=decision(c,r,"approve")
-        monkeypatch.setattr(gateway,"credentials",lambda scope:("rzp_test_example","secret"))
-        state={"paid":False,"wrong":False,"refund":False}
-        def ensure(scope,row,origin,create=False):
-            assert scope=="platform" and row.kind=="local_ad"
-            return {"id":"plink_local123","reference_id":row.id,"amount":1 if state["wrong"] else row.amount,"currency":"INR","short_url":"https://rzp.io/i/local","status":"paid" if state["paid"] else "created","amount_paid":row.amount if state["paid"] else 0,"payments":[{"payment_id":"pay_local123","status":"captured","amount":row.amount}] if state["paid"] else []}
-        monkeypatch.setattr(gateway,"ensure",ensure)
-        monkeypatch.setattr(gateway,"refund_confirmed",lambda scope,row:state["refund"])
+        for k,v in {"CASHFREE_MODE":"sandbox","CASHFREE_ENABLED":"1","CASHFREE_APP_ID":"test-client","CASHFREE_SECRET_KEY":"test-secret"}.items():monkeypatch.setenv(k,v)
+        def forbidden(*args,**kwargs):raise AssertionError("New local sponsorship must never use Razorpay")
+        monkeypatch.setattr(gateway,"ensure",forbidden)
+        state={"created":False,"paid":False,"wrong":False,"refund":False,"duplicate":False,"cancelled":False,"captures":True}
+        creations=[]
+        def provider(row,path,method="GET",data=None,allow_missing=False):
+            assert cashfree.handles(row) and row.offer_id=="cashfree:sandbox"
+            if path=="links" and method=="POST":
+                assert data["link_id"]==row.id and data["link_amount"]==799 and data["link_currency"]=="INR"
+                assert data["customer_details"]["customer_phone"]=="9333333333"
+                assert "customer_email" not in data["customer_details"]
+                assert not data["link_partial_payments"] and not data["link_notify"]["send_sms"]
+                assert data["link_meta"]["return_url"]==ORIGIN+"/live/?local_sponsorship="+r["id"]
+                creations.append(data);state["created"]=True
+            elif path=="links/"+row.id:
+                if not state["created"]:assert allow_missing;return None
+            elif path=="links/"+row.id+"/orders?status=PAID":
+                return [{"order_id":"cf-test-order","link_id":row.id,"order_status":"PAID","order_amount":799,"order_currency":"INR"}] if state["paid"] else []
+            elif path=="orders/cf-test-order/payments":
+                if not state["paid"] or not state["captures"]:return []
+                payments=[{"order_id":"cf-test-order","cf_payment_id":"12345678","payment_status":"SUCCESS","payment_amount":799,"payment_currency":"INR","is_captured":True}]
+                if state["duplicate"]:payments.append({**payments[0],"cf_payment_id":"99999999"})
+                return payments
+            elif path=="orders/cf-test-order/refunds":
+                return [{"order_id":"cf-test-order","cf_payment_id":"12345678","cf_refund_id":"111222","refund_status":"SUCCESS","refund_currency":"INR","refund_amount":799}] if state["refund"] else []
+            elif path=="links/"+row.id+"/cancel" and method=="POST":
+                state["cancelled"]=True;return {}
+            else:raise AssertionError((path,method))
+            return {"cf_link_id":"12345","link_id":row.id,"link_amount":1 if state["wrong"] else 799,"link_currency":"INR","link_status":"PAID" if state["paid"] else "CANCELLED" if state["cancelled"] else "ACTIVE","link_amount_paid":799 if state["paid"] else 0,"link_url":"https://payments-test.cashfree.com/links/local"}
+        monkeypatch.setattr(cashfree,"call",provider)
         raw={"record_id":r["id"],"package":"180d","expected_amount":79900,"request_id":uid()}
         result=b.post(P+"/sponsorships",json=raw);assert result.status_code==201,result.text
         pending=result.json();oid=pending["id"];path=P+"/orders/"+oid+"/action";pub=P+"/public-sponsorships/"+d["id"]
-        assert pending["status"]=="payment_pending" and not pending["starts"]
+        assert pending["status"]=="payment_pending" and pending["provider"]=="Cashfree" and not pending["starts"]
         assert b.post(P+"/sponsorships",json=raw).json()["id"]==oid
         assert b.post(P+"/sponsorships",json={**raw,"request_id":uid()}).status_code==409
         assert guest.get(pub).json()==[]
@@ -1151,9 +1176,18 @@ def test_local_sponsorship_online_server_verified_activation(instance,monkeypatc
         assert b.post(path,json={"action":"pay"}).status_code==409
         assert guest.get(pub).json()==[]
         state["wrong"]=False
-        assert b.post(path,json={"action":"pay"}).json()["payment_url"]=="https://rzp.io/i/local"
+        assert b.post(path,json={"action":"pay"}).json()["payment_url"]=="https://payments-test.cashfree.com/links/local"
+        assert len(creations)==1
+        assert b.post(path,json={"action":"pay"}).status_code==200
+        assert len(creations)==1
         assert guest.get(pub).json()==[]
-        state["paid"]=True
+        state["paid"]=True;state["captures"]=False
+        assert b.post(path,json={"action":"refresh"}).json()["status"]=="payment_review"
+        assert guest.get(pub).json()==[]
+        state["captures"]=True;state["duplicate"]=True
+        assert b.post(path,json={"action":"refresh"}).json()["status"]=="payment_review"
+        assert guest.get(pub).json()==[]
+        state["duplicate"]=False
         assert b.post(path,json={"action":"refresh"}).json()["status"]=="paid"
         current=b.get(P+"/sponsorships").json()["campaigns"][0]
         assert current["status"]=="active" and current["ends"]-current["starts"]==180*86400
@@ -1164,3 +1198,18 @@ def test_local_sponsorship_online_server_verified_activation(instance,monkeypatc
         assert guest.get(pub).json()==[]
         state["refund"]=True
         assert b.post(path,json={"action":"refresh"}).json()["status"]=="refunded"
+        with app.state.factory() as db:
+            order=db.get(Order,oid);assert order.provider_id=="cf_12345" and order.payment_id=="cf_12345678"
+        state.update(created=False,paid=False,refund=False,cancelled=False)
+        raw["request_id"]=uid()
+        pending=b.post(P+"/sponsorships",json=raw).json();path=P+"/orders/"+pending["id"]+"/action"
+        assert b.post(path,json={"action":"pay"}).status_code==200
+        assert b.post(path,json={"action":"cancel"}).json()["status"]=="cancelled"
+        assert guest.get(pub).json()==[]
+        state.update(created=False,cancelled=False)
+        raw["request_id"]=uid()
+        pending=b.post(P+"/sponsorships",json=raw).json();path=P+"/orders/"+pending["id"]+"/action"
+        with app.state.factory() as db:
+            order=db.get(Order,pending["id"]);order.offer_id="";db.commit()
+        assert b.post(path,json={"action":"pay"}).status_code==409
+        assert b.post(path,json={"action":"cancel"}).json()["status"]=="cancelled"

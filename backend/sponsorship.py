@@ -6,7 +6,7 @@ import secrets
 from fastapi import Depends, Request
 from pydantic import Field
 from sqlalchemy import select, update, func
-from . import gateway
+from . import cashfree
 
 DURATIONS={"15d":15,"30d":30,"180d":180}
 DEFAULTS={"prices":{"15d":9900,"30d":17900,"180d":79900},"capacity":6,"overrides":{},"support_phone":""}
@@ -98,7 +98,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret):
         d=db.get(Record,c.destination_id)
         result={"id":c.order_id,"record_id":c.record_id,"business":(r.published or r.draft).get("title","Business") if r else "Business",
             "destination_id":c.destination_id,"destination":d.published.get("title",d.id) if d and d.published else c.destination_id,
-            "days":c.days,"amount":o.amount,"method":o.method,"status":campaign_state(db,c,o,r),"payment_status":o.status,
+            "days":c.days,"amount":o.amount,"method":o.method,"provider":"Cashfree" if cashfree.handles(o) else "Razorpay" if o.method=="online" else "manual","status":campaign_state(db,c,o,r),"payment_status":o.status,
             "starts":c.starts,"ends":c.ends,"created":o.created,"payment_url":o.payment_url if not administrator and o.status=="payment_pending" else "",
             "impressions":c.impressions,"profile_clicks":c.profile_clicks,"call_clicks":c.call_clicks,"whatsapp_clicks":c.whatsapp_clicks}
         if administrator:result.update(reference=o.payment_id,note=c.note,owner_id=o.buyer_id,suspended=c.suspended)
@@ -132,9 +132,12 @@ def install(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret):
             # A receipt can fund only one package. Cash receipts also need a unique reference.
             if db.scalar(select(S.order_id).where(S.manual_reference==reference.casefold())):fail(409,"Manual receipt reference already recorded")
         else:
-            if not gateway.credentials("platform"):fail(503,"Online payments are not configured. Contact sponsorship support.")
+            if not cashfree.credentials():fail(503,"Cashfree payments are not configured. Contact sponsorship support.")
+            # Existing email-only businesses can link their private mobile before paying.
+            from .api import BusinessLoginPhone, VerifiedPhone
+            if not db.get(BusinessLoginPhone,r.owner_id) and not db.get(VerifiedPhone,r.owner_id):fail(422,"Link your mobile in Account settings before online payment, or contact support")
             reference=""
-        o=Order(id=uid(),kind="local_ad",buyer_id=r.owner_id,seller_id=None,record_id=r.id,offer_id="",title=(r.published["title"]+" — "+str(DURATIONS[x.package])+" days local sponsorship")[:500],
+        o=Order(id=uid(),kind="local_ad",buyer_id=r.owner_id,seller_id=None,record_id=r.id,offer_id="" if manual else cashfree.marker(),title=(r.published["title"]+" — "+str(DURATIONS[x.package])+" days local sponsorship")[:500],
             start="",end="",quantity=1,guests=0,amount=amount,method=x.method if manual else "online",status="paid" if manual else "payment_pending",request_id=x.request_id,
             attempted=False,provider_id="",payment_id=reference,payment_url="",expires=t+1800,created=t,updated=t)
         db.add(o);db.flush()
@@ -165,7 +168,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret):
         q=select(S,Order).join(Order,Order.id==S.order_id).where(Order.buyer_id==u.id)
         if record_id:q=q.where(S.record_id==record_id)
         rows=db.execute(q.order_by(Order.created.desc(),Order.id).limit(200)).all()
-        return {"packages":[{"id":k,"days":v,"amount":cfg["prices"][k]} for k,v in DURATIONS.items()],"support_phone":cfg["support_phone"],"online":bool(gateway.credentials("platform")),"businesses":choices,"campaigns":[serialize(db,c,o,db.get(Record,c.record_id)) for c,o in rows]}
+        return {"packages":[{"id":k,"days":v,"amount":cfg["prices"][k]} for k,v in DURATIONS.items()],"support_phone":cfg["support_phone"],"online":bool(cashfree.credentials()),"provider":"Cashfree","businesses":choices,"campaigns":[serialize(db,c,o,db.get(Record,c.record_id)) for c,o in rows]}
     @app.post(P+"/sponsorships",status_code=201)
     def purchase(x:Purchase,u=Depends(actor),db=Depends(db_dep)):return buy(db,u,x)
     @app.get(P+"/admin/sponsorships")
@@ -184,7 +187,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret):
             group["held"].add(c.record_id)
             if campaign_state(db,c,o,db.get(Record,c.record_id))=="active":group["active"].add(c.record_id)
         counts=[{**g,"held":len(g["held"]),"active":len(g["active"])} for g in summary.values()]
-        return {"settings":cfg,"businesses":choices,"destination_summary":sorted(counts,key=lambda x:x["destination"]),"campaigns":[serialize(db,c,o,db.get(Record,c.record_id),True) for c,o in rows],
+        return {"settings":cfg,"payment_provider":"Cashfree","payment_configured":bool(cashfree.credentials()),"payment_mode":cashfree.mode(),"businesses":choices,"destination_summary":sorted(counts,key=lambda x:x["destination"]),"campaigns":[serialize(db,c,o,db.get(Record,c.record_id),True) for c,o in rows],
             "gross_paid":db.scalar(select(func.coalesce(func.sum(Order.amount),0)).where(Order.kind=="local_ad",Order.status=="paid")) or 0}
     @app.put(P+"/admin/sponsorship-settings")
     def save_settings(x:Settings,u=Depends(admin),db=Depends(db_dep)):

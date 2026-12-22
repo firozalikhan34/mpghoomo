@@ -50,6 +50,7 @@ def find(scope,reference):
     return matches[0] if matches else None
 
 def ensure(scope,row,origin,create=False):
+    if row.kind=="local_ad":create=False
     if row.provider_id: return call(scope,"payment_links/"+row.provider_id)
     existing=find(scope,row.id)
     if existing or not create: return existing

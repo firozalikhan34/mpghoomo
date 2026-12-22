@@ -8,7 +8,7 @@ import re
 from fastapi import Depends, HTTPException
 from pydantic import Field
 from sqlalchemy import select,update,func,or_
-from . import gateway
+from . import gateway, cashfree
 from .business import DATE_BOOKING_TYPES, STAY_TYPES as STAY, TRANSPORT_TYPES as TRANSPORT
 
 HOLD={"confirmed","payment_pending","paid","cancel_requested","refund_required","payment_review"}
@@ -63,8 +63,23 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
     class Action(Input):
         action:str=Field(max_length=32)
     def scope(r): return r.record_id if r.kind=="booking" else "platform"
+    def payment_provider(r):
+        if r.method!="online":return "manual"
+        return "Cashfree" if cashfree.handles(r) else "Razorpay"
+    def payment_credentials(r):
+        return cashfree.credentials(r.offer_id.split(":",1)[-1]) if cashfree.handles(r) else gateway.credentials(scope(r))
+    def refund_confirmed(r):
+        return cashfree.refund_confirmed(r) if cashfree.handles(r) else gateway.refund_confirmed(scope(r),r)
+    def ensure_payment(db,r,create=False):
+        if cashfree.handles(r):return cashfree.ensure(db,r,origin,create)
+        # Preserve pre-switch payment reconciliation, but never issue a new
+        # Razorpay payment link for local sponsorships.
+        return gateway.ensure(scope(r),r,origin,create=create and r.kind!="local_ad")
+    def cancel_payment(r):
+        if cashfree.handles(r):return cashfree.cancel(r)
+        return gateway.call(scope(r),"payment_links/"+r.provider_id+"/cancel","POST",{})
     def jsonrow(r,u):
-        return {"id":r.id,"kind":r.kind,"title":r.title,"record_id":r.record_id,"offer_id":r.offer_id,"start":r.start,"end":r.end,"quantity":r.quantity,"guests":r.guests,"amount":r.amount,"method":r.method,"status":r.status,"payment_url":r.payment_url if u.id==r.buyer_id and r.status=="payment_pending" else "","seller":u.id==r.seller_id,"buyer":u.id==r.buyer_id,"payment_id":r.payment_id if u.role=="admin" or u.id==r.buyer_id or u.id==r.seller_id else "","created":r.created}
+        return {"id":r.id,"kind":r.kind,"title":r.title,"record_id":r.record_id,"offer_id":r.offer_id,"start":r.start,"end":r.end,"quantity":r.quantity,"guests":r.guests,"amount":r.amount,"method":r.method,"provider":payment_provider(r),"status":r.status,"payment_url":r.payment_url if u.id==r.buyer_id and r.status=="payment_pending" else "","seller":u.id==r.seller_id,"buyer":u.id==r.buyer_id,"payment_id":r.payment_id if u.role=="admin" or u.id==r.buyer_id or u.id==r.seller_id else "","created":r.created}
     def lock_record(db,id):
         # A write lock also serializes SQLite transactions. MySQL holds the row lock until commit.
         db.execute(update(Record).where(Record.id==id).values(version=Record.version))
@@ -94,19 +109,19 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
         for aid in {r.buyer_id,r.seller_id}-{None}:
             notify(db,aid,"Order update",r.title+" · "+state.replace("_"," "),"/live/#orders")
     def sync(db,r,result):
-        pid,url=gateway.verify(r,result)
+        pid,url=cashfree.verify(r,result) if cashfree.handles(r) else gateway.verify(r,result)
         r.provider_id=pid;r.payment_url=url;r.updated=now()
         status=result.get("status")
         paid=result.get("amount_paid")
         if status=="paid" and paid==r.amount:
-            captured=[x for x in (result.get("payments") or []) if x.get("status")=="captured" and x.get("amount")==r.amount and re.fullmatch(r"pay_[A-Za-z0-9]+",x.get("payment_id",""))]
+            captured=[x for x in (result.get("payments") or []) if x.get("status")=="captured" and x.get("amount")==r.amount and re.fullmatch(r"cf_\d{1,64}" if cashfree.handles(r) else r"pay_[A-Za-z0-9]+",x.get("payment_id",""))]
             if len(captured)!=1: transition(db,r,"payment_review");return
             r.payment_id=captured[0]["payment_id"]
             if r.status in {"cancel_requested","refund_required","cancelled","expired"}:
                 transition(db,r,"refund_required")
-                if gateway.refund_confirmed(scope(r),r): transition(db,r,"refunded")
+                if refund_confirmed(r): transition(db,r,"refunded")
             elif r.status!="completed":
-                if r.status=="paid" and gateway.refund_confirmed(scope(r),r): transition(db,r,"refunded")
+                if r.status=="paid" and refund_confirmed(r): transition(db,r,"refunded")
                 else: transition(db,r,"paid")
         elif status in {"expired","cancelled"} and paid==0 and not r.payment_id:
             transition(db,r,"expired" if status=="expired" else "cancelled")
@@ -118,9 +133,9 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
         if not create and not r.attempted and not r.provider_id:
             if r.expires<=now(): transition(db,r,"expired")
             return
-        if r.status=="refund_required" and gateway.refund_confirmed(scope(r),r):
+        if r.status=="refund_required" and refund_confirmed(r):
             transition(db,r,"refunded");return
-        result=gateway.ensure(scope(r),r,origin,create=create and r.status=="payment_pending" and r.expires>now()+300)
+        result=ensure_payment(db,r,create=create and r.status=="payment_pending" and r.expires>now()+300)
         if result is not None:
             sync(db,r,result)
         elif r.expires+120<=now() and not r.provider_id:
@@ -208,7 +223,8 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
         if u.id==r.seller_id: require_business_phone(db,u)
         if a=="pay":
             if u.id!=r.buyer_id or r.method!="online" or r.status!="payment_pending": fail(409,"Payment is not available")
-            if not gateway.credentials(scope(r)): fail(503,"Online payment not configured")
+            if r.kind=="local_ad" and not cashfree.handles(r):fail(409,"Previous Razorpay invoice: cancel or reconcile it before creating a new Cashfree sponsorship")
+            if not payment_credentials(r): fail(503,"Online payment not configured")
             if not r.attempted:
                 r.attempted=True;db.commit();r=lock_order(db,id,u)
                 if r.status!="payment_pending": fail(409,"Order no longer payable")
@@ -220,14 +236,14 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
             if u.id not in {r.buyer_id,r.seller_id} and u.role!="admin": fail(403,"Not permitted")
             if r.status=="confirmed" and r.method=="onsite": transition(db,r,"cancelled")
             elif r.status=="payment_pending":
-                result=gateway.ensure(scope(r),r,origin) if r.attempted else None
+                result=ensure_payment(db,r) if r.attempted else None
                 if result is None:
                     if r.attempted and r.expires+120>now(): fail(409,"Payment link creation may be in progress. Reconcile before cancellation.")
                     transition(db,r,"cancelled")
                 else:
                     sync(db,r,result)
                     if r.status=="payment_pending":
-                        result=gateway.call(scope(r),"payment_links/"+r.provider_id+"/cancel","POST",{})
+                        result=cancel_payment(r)
                         sync(db,r,result)
                     elif r.status=="paid": transition(db,r,"refund_required")
             elif r.status=="paid": transition(db,r,"refund_required")

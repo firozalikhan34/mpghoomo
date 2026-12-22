@@ -147,7 +147,7 @@
         ],
         [
           "Providers",
-          "Hosting and database providers process service data. Firebase/reCAPTCHA handle phone verification and abuse prevention when requested; SMTP providers deliver emails. Razorpay and configured merchants process hosted payments; MPGhoomo does not receive card or UPI credentials. External images, videos and maps can receive browser/network information. Providers may process information outside India under their policies."
+          "Hosting and database providers process service data. Firebase/reCAPTCHA handle phone verification and abuse prevention when requested; SMTP providers deliver emails. Cashfree processes new local sponsorship hosted payments, using the account mobile and optional email for checkout. Razorpay and configured merchants process existing booking and other payment flows. MPGhoomo does not receive card or UPI credentials. External images, videos and maps can receive browser/network information. Providers may process information outside India under their policies."
         ],
         [
           "Public and private",
@@ -229,7 +229,7 @@
         ],
         [
           "Reservations and payment",
-          "Reservations cover specified dates, units and accepted price; the end date is excluded. Online booking payments use the configured merchant's hosted link, and advertising invoices use a separate platform account. Never share OTPs or payment credentials. Review business conditions and server-confirmed order status."
+          "Reservations cover specified dates, units and accepted price; the end date is excluded. Online booking payments use the configured merchant's hosted link. New local sponsorships use Cashfree hosted payment links on the platform account; older payment flows retain their original provider. Never share OTPs or payment credentials. Review business conditions and server-confirmed order status."
         ],
         [
           "Cancellation and refunds",
@@ -379,7 +379,7 @@
         ],
         [
           "Paid cancellation",
-          "Paid cancellation creates a refund request. The merchant handles it through Razorpay or its provider according to disclosed conditions and applicable rights. MPGhoomo verifies a full refund before releasing reserved inventory. Processing time depends on merchant, bank and provider; we do not promise a fixed time or blanket nonrefundable rule."
+          "Paid cancellation creates a refund request. The payment recipient handles it through the original payment provider, including Cashfree for new local sponsorships, according to disclosed conditions and applicable rights. MPGhoomo verifies a full refund before releasing reserved inventory. Processing time depends on merchant, bank and provider; we do not promise a fixed time or blanket nonrefundable rule."
         ],
         [
           "Advertising invoices",
