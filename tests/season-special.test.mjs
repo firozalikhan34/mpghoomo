@@ -32,7 +32,7 @@ test("season UI contains real destination links, matching theme, translated reas
  const rows=catalog.filter(p=>["pachmarhi","khajuraho","maheshwar"].includes(p.id));
  const view=seasonSelection(rows,42,{date:d});
  const html=renderSeasonSpecial(view,options);
- assert.match(html,/id="season-special"/);assert.match(html,/Winter Special/);assert.match(html,/mp-season-winter/);
+ assert.match(html,/id="season-special"/);assert.match(html,/Winter <em>Special<\/em>/);assert.match(html,/class="mp-heading mp-season-head"/);assert.match(html,/class="d-grid mp-season-grid"/);assert.match(html,/class="d-card mp-season-card"/);assert.match(html,/class="d-card-body"/);assert.match(html,/mp-season-winter/);
  for(const p of rows)assert.ok(html.includes('href="#place/'+p.id+'"'));
  assert.doesNotMatch(html,/data-season-more/);
  assert.match(renderSeasonSpecial(view,{...options,lang:"hi"}),/सर्दियों की खास जगहें/);

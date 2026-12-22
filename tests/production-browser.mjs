@@ -50,6 +50,19 @@ try{
    await seasonal.setViewportSize({width,height:900});
    const grid=await shelf.locator(".mp-season-grid").evaluate(e=>({columns:getComputedStyle(e).gridTemplateColumns.trim().split(/\s+/).length,width:e.getBoundingClientRect().width,viewport:innerWidth}));
    assert.equal(grid.columns,width===1365?4:2);assert.ok(grid.width<=grid.viewport);
+   const match=await shelf.evaluate(e=>{
+    const style=(selector,root=document)=>getComputedStyle(root.querySelector(selector));
+    const card=style(".d-card",e),other=style("#explore .d-card"),title=style("h2",e),nearTitle=style("#nearby .mp-heading h2");
+    return {sectionBg:getComputedStyle(e).backgroundColor,sectionImage:getComputedStyle(e).backgroundImage,
+     cardBg:card.backgroundColor,otherBg:other.backgroundColor,cardRadius:card.borderRadius,otherRadius:other.borderRadius,
+     font:title.fontFamily,nearFont:nearTitle.fontFamily,titleColor:title.color,nearColor:nearTitle.color,
+     photo:style(".d-photo",e).height,otherPhoto:style("#explore .d-card .d-photo").height,
+     x:e.getBoundingClientRect().x,exploreX:document.querySelector("#explore").getBoundingClientRect().x};
+   });
+   assert.equal(match.sectionBg,"rgba(0, 0, 0, 0)");assert.equal(match.sectionImage,"none");
+   assert.equal(match.cardBg,match.otherBg);assert.equal(match.cardRadius,match.otherRadius);
+   assert.equal(match.font,match.nearFont);assert.equal(match.titleColor,match.nearColor);
+   assert.equal(match.photo,match.otherPhoto);assert.ok(Math.abs(match.x-match.exploreX)<1);
    if(screenshots)await shelf.screenshot({path:screenshots+"/season-"+key+"-"+width+".png",animations:"disabled"});
   }
   if(key==="winter"){

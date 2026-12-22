@@ -8,33 +8,21 @@
 @media(max-width:365px){.d-grid{grid-template-columns:1fr}.d-card .d-photo{height:180px}.d-search button{padding:12px 8px}.d-hero h1{font-size:39px}.d-near-controls{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.d-site *,.d-site *:before,.d-site *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
-/* Season Special — a self-contained editorial shelf, not another fixed homepage carousel. */
-.mp-home .mp-season{--ss-bg:#e6edec;--ss-ink:#183e48;--ss-accent:#376875;--ss-edge:#cad9d8;--ss-paper:#f7faf6;--ss-sub:#4d6567;position:relative;isolation:isolate;margin:28px 0 20px;padding:clamp(19px,3.1vw,42px);border:1px solid var(--ss-edge);border-radius:18px;color:var(--ss-ink);background:radial-gradient(ellipse at 91% 0%,#ffffff95,transparent 50%),var(--ss-bg);overflow:hidden}
-.mp-home .mp-season-summer{--ss-bg:#f5e5c6;--ss-ink:#613719;--ss-accent:#a35329;--ss-edge:#e5caa1;--ss-paper:#fff9ed;--ss-sub:#775d44;background:radial-gradient(circle at 92% 8%,#ffecc1,transparent 44%),var(--ss-bg)}
-.mp-home .mp-season-monsoon{--ss-bg:#244d43;--ss-ink:#fff7df;--ss-accent:#c2e0c5;--ss-edge:#527e6f;--ss-paper:#f2f5e9;--ss-sub:#d4e4d3;background:radial-gradient(ellipse at 88% 0%,#507c69,transparent 62%),var(--ss-bg)}
-.mp-season-head{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:25px}
-.mp-season-head>div:first-child{min-width:0;max-width:690px}.mp-season-eyebrow{font-size:11px;font-weight:800;letter-spacing:.16em;color:var(--ss-accent);margin:0 0 10px;display:flex;align-items:center;gap:7px}
-.mp-season-eyebrow span{font-size:17px}.mp-season-head h2{color:var(--ss-ink);font-size:clamp(31px,4.2vw,56px);font-weight:400;letter-spacing:-.045em;line-height:1.08;margin:0 0 8px}
-.mp-season-tagline{font:italic 400 clamp(17px,2.15vw,26px)/1.3 Georgia,serif;color:var(--ss-accent);margin:0 0 7px}.mp-season-intro{font-size:14px;line-height:1.6;color:var(--ss-sub);margin:0;max-width:640px}
-.mp-season-calendar{display:grid;justify-items:center;gap:5px;text-align:center;flex:0 0 185px;padding:13px 10px;border-left:1px solid var(--ss-edge);color:var(--ss-ink)}
-.mp-season-calendar svg{display:block;width:57px;height:57px;color:var(--ss-accent);margin-bottom:4px}.mp-season-calendar span{font-size:9px;font-weight:750;letter-spacing:.13em;color:var(--ss-sub)}.mp-season-calendar strong{font-size:15px;font-weight:650}
-.mp-season-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:stretch;min-width:0}
-.mp-season-card{background:var(--ss-paper);border:1px solid var(--ss-edge);border-radius:11px;overflow:hidden;min-width:0;display:flex;flex-direction:column;color:#204238;box-shadow:0 4px 16px #102d2910}
-.mp-season-media{position:relative;min-width:0;aspect-ratio:16/10;overflow:hidden;background:#d5dfd1}
-.mp-season-media>a{display:block;width:100%;height:100%;outline-offset:-3px}.mp-season-media .d-photo{width:100%;height:100%;border-radius:0;position:relative}.mp-season-media .d-photo img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s ease}
-@media(hover:hover){.mp-season-media a:hover img{transform:scale(1.035)}}
-.mp-season-media .d-heart{position:absolute;top:9px;right:9px;z-index:1;background:#fffaf0;color:#204238;border:1px solid #ffffffb0}.mp-season-media .d-heart.is-saved{background:#204238;color:white}
-.mp-season-body{padding:13px 14px 8px;display:flex;flex-direction:column;gap:6px;flex:1}
-.mp-season-district{display:flex;align-items:center;gap:4px;color:#607469;font-size:11px;margin:0;overflow-wrap:anywhere}.mp-season-district .d-icon{width:13px;height:13px;flex:none}
-.mp-season-card h3{font:400 clamp(19px,1.9vw,25px)/1.17 Georgia,serif;letter-spacing:-.025em;color:#204238;margin:0;overflow-wrap:anywhere}.mp-season-card h3 a{color:inherit;text-decoration:none}.mp-season-reason{font-size:12px;line-height:1.45;color:#526a5b;margin:0}
-.mp-season-link{display:inline-flex;align-items:center;gap:6px;align-self:start;margin-top:auto;padding-top:6px;font-size:12px;font-weight:750;color:#245943;text-decoration:none}.mp-season-link .d-icon{width:15px;height:15px}
-.mp-season-credit{padding:0 14px 10px;color:#68786e;font-size:10px;overflow-wrap:anywhere}.mp-season-credit summary{cursor:pointer}.mp-season-credit .d-credit{padding:4px 0 0;white-space:normal;display:block;color:inherit;font-size:10px}
-.mp-season-bottom{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:19px}.mp-season-tip{font-size:12px;line-height:1.55;color:var(--ss-sub);margin:0;max-width:680px}.mp-season-tip strong{color:var(--ss-ink)}
-.mp-season-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;justify-content:flex-end;flex-shrink:0}
-.mp-season-more{display:flex;align-items:center;gap:7px;min-height:42px;background:var(--ss-ink);color:var(--ss-bg);border:1px solid var(--ss-ink);border-radius:7px;padding:9px 12px;font-weight:700;font-size:12px;cursor:pointer}.mp-season-more .d-icon{width:15px;height:15px}
-.mp-season-source{color:var(--ss-sub);font-size:11px;text-decoration:underline;text-underline-offset:3px}
-.mp-season-note{font-size:10px;line-height:1.45;color:var(--ss-sub);margin:7px 0 0}
-@media(max-width:1020px){.mp-season-bottom{align-items:flex-start;flex-direction:column}.mp-season-actions{justify-content:flex-start;flex-shrink:1}.mp-season-grid{gap:10px}}
-@media(max-width:740px){.mp-home .mp-season{margin:20px 0 13px;padding:16px;border-radius:12px}.mp-season-head{gap:10px;margin-bottom:16px}.mp-season-calendar{flex-basis:96px;padding:8px 0 8px 8px}.mp-season-calendar svg{width:37px;height:37px}.mp-season-calendar span{font-size:8px;letter-spacing:.05em}.mp-season-calendar strong{font-size:11px}.mp-season-head h2{font-size:32px}.mp-season-tagline{font-size:17px}.mp-season-intro{font-size:12px}.mp-season-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.mp-season-body{padding:10px 10px 6px;gap:5px}.mp-season-card h3{font-size:19px}.mp-season-reason{font-size:11px}.mp-season-credit{padding:0 10px 8px}.mp-season-link{font-size:11px}.mp-season-bottom{margin-top:14px;gap:10px}.mp-season-more{min-height:40px}.mp-season-source{font-size:10px}.mp-season-note{margin-top:9px}}
-@media(max-width:360px){.mp-season-head{align-items:flex-start}.mp-season-calendar{flex-basis:79px}.mp-season-calendar svg{width:30px;height:30px}.mp-season-card h3{font-size:17px}.mp-season-body{padding:9px 7px 5px}.mp-season-credit{padding:0 7px 8px}}
-@media(prefers-reduced-motion:reduce){.mp-season-media img{transition:none}}
+/* Season Special: inherit the homepage's cream, forest and terracotta design system.
+   Shared .mp-heading, .d-card, .d-grid and .d-outline styles provide matching typography,
+   image heights, spacing, breakpoints and colours. Only the season emblem changes. */
+.mp-home .d-section.mp-season{padding-bottom:22px;border-bottom:1px solid #dbcdb2}
+.mp-season-head>div:first-child{min-width:0}
+.mp-season-head .d-kicker span svg{width:15px;height:15px}
+.mp-season-meta{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;flex-shrink:0;max-width:48%}
+.mp-season-calendar{display:inline-flex;align-items:center;gap:6px;border:1px solid #d7c5a4;background:#efe3ca;color:var(--mp-ink);font-size:12px;font-weight:650;border-radius:5px;padding:9px 11px;white-space:nowrap;min-height:40px}
+.mp-season-calendar svg{width:18px;height:18px;color:var(--mp-clay);flex:none}
+.mp-season-summer .mp-season-calendar svg{color:#a36d2f}
+.mp-season-monsoon .mp-season-calendar svg{color:#35674d}
+.mp-season-more{white-space:nowrap;min-height:40px}
+.mp-season-bottom{display:flex;align-items:baseline;justify-content:space-between;gap:12px 24px;margin-top:14px}
+.mp-season-tip{font-size:12px;line-height:1.55;color:#647568;margin:0;max-width:780px}.mp-season-tip strong{color:var(--mp-ink)}
+.mp-season-source{font-size:11px;color:var(--mp-clay);text-decoration:underline!important;text-underline-offset:3px;flex-shrink:0}
+.mp-season-note{font-size:10px;line-height:1.45;color:#647568;margin:6px 0 0}
+@media(max-width:800px){.mp-season-head{flex-wrap:wrap;align-items:flex-start}.mp-season-meta{justify-content:flex-start;max-width:100%;width:100%;flex-shrink:1}.mp-season-bottom{flex-wrap:wrap;gap:6px 12px}}
+@media(max-width:640px){.mp-home .d-section.mp-season{padding-bottom:17px}.mp-season-meta{gap:7px}.mp-season-calendar{font-size:11px;min-height:34px;padding:7px 9px}.mp-season-calendar svg{width:15px;height:15px}.mp-season-more{font-size:11px;padding:8px 10px;min-height:34px}.mp-season-tip{font-size:11px}}
