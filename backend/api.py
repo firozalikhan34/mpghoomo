@@ -342,6 +342,9 @@ class BusinessListing(Input):
     website: str = Field(default="",max_length=800)
     photo_ids: list[str] = Field(default_factory=list,max_length=BUSINESS_PHOTO_LIMIT)
     photo_permission: bool = False
+class BusinessCatalogue(Input):
+    version: int = Field(ge=1)
+    offers: list[dict] = Field(max_length=50)
 class Decision(Input):
     version: int = Field(ge=1)
     action: str
@@ -410,6 +413,11 @@ def validate_data(kind, data, db, actor=None, publish=False):
         out[k] = v
     if any(k not in out or out[k] == "" for k in REQUIRED[kind]): fail(422, "Complete required fields")
     if kind == "businesses":
+        # A local catalogue picture must be one of this listing's own uploaded photos.
+        for offer in out.get("offers",[]):
+            image=offer.get("image","")
+            if image.startswith("/api/v1/media/") and image.rsplit("/",1)[-1] not in record_media_ids(out):
+                fail(422,"Choose an existing business photo for this catalogue item")
         if out.get("category") not in BUSINESS_TYPES + LEGACY_TYPES: fail(422,"Choose a supported business type")
         if actor and actor.role=="business" and (out.get("category") not in BUSINESS_TYPES or not out.get("destinationId")): fail(422,"Choose a specific business type and destination")
     dest = out.get("destinationId")
@@ -533,11 +541,17 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def owner(r,u):
         if u.role != "admin" and r.owner_id != u.id: fail(403,"Not your record")
     def private(r):
-        return {"owner_id":r.owner_id,"id":r.id,"kind":r.kind,"status":r.status,"version":r.version,"data":r.draft,"published":r.published is not None,"review_note":r.review_note,"updated":r.updated}
-    def public(r):
+        result={"owner_id":r.owner_id,"id":r.id,"kind":r.kind,"status":r.status,"version":r.version,"data":r.draft,"published":r.published is not None,"review_note":r.review_note,"updated":r.updated}
+        if r.kind=="businesses":
+            result["published_bookable_ids"]=[o["id"] for o in (r.published or {}).get("offers",[]) if o.get("bookable") and o.get("available")]
+        return result
+    def public(r,db=None):
         data = dict(r.published)
         if r.published_media_id: data["image"] = "/api/v1/media/"+r.published_media_id
-        return {"id":r.id,"kind":r.kind,"data":data,"inquiry_enabled":bool(r.owner_id and r.kind in {"businesses","creators"})}
+        result={"id":r.id,"kind":r.kind,"data":data,"inquiry_enabled":bool(r.owner_id and r.kind in {"businesses","creators"})}
+        if r.kind=="businesses":
+            result["booking_enabled"]=bool(db is not None and r.owner_id and db.get(VerifiedPhone,r.owner_id) and active(db,r.owner_id))
+        return result
     def audit(db,u,r,action,note=""):
         db.add(Audit(id=uid(),actor_id=u.id,record_id=r.id,action=action,version=r.version,at=now(),note=note))
     P="/api/v1"
@@ -633,12 +647,12 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         q=select(Record).where(Record.kind==kind,Record.published.is_not(None))
         if destination_id: q=q.where(Record.published_destination_id==destination_id)
         rows=db.scalars(q.order_by(Record.id).offset(max(0,offset)).limit(min(max(1,limit),100))).all()
-        return [public(r) for r in rows]
+        return [public(r,db) for r in rows]
     @app.get(P+"/public/{kind}/{id}")
     def detail(kind:str,id:str,db:Session=Depends(db_dep)):
         r=db.get(Record,id)
         if kind=="ads" or not r or r.kind!=kind or r.published is None: fail(404,"Not published")
-        return public(r)
+        return public(r,db)
     @app.get(P+"/records")
     def records(limit:int=500,offset:int=0,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         q=select(Record).order_by(Record.updated.desc(),Record.id).offset(max(0,offset)).limit(min(max(1,limit),500))
@@ -685,6 +699,9 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
             data.update(image="",credit="Submitted by "+x.title.strip(),license="Business submitter confirms permission for MPGhoomo display")
         elif record_media_ids(old):
             data.update(image="",credit="",license="")
+        # Detaching a profile photo also detaches any draft catalogue reference to it.
+        if "offers" in data:
+            data["offers"]=[{**o,"image":"","credit":"","license":""} if o.get("image","").startswith("/api/v1/media/") and o["image"].rsplit("/",1)[-1] not in x.photo_ids else o for o in data["offers"]]
         data=validate_data("businesses",data,db,u,publish=True)
         if r is None:
             r=Record(id=uid(),kind="businesses",owner_id=u.id,status="draft",version=1,draft=data,published=None,updated=now(),review_note="")
@@ -703,6 +720,27 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     @app.put(P+"/business-listings/{id}")
     def update_business_listing(id:str,x:BusinessListing,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         return submit_business_listing(x,u,db,id)
+
+    @app.put(P+"/business-listings/{id}/catalogue")
+    def business_catalogue(id:str,x:BusinessCatalogue,u:Account=Depends(actor),db:Session=Depends(db_dep)):
+        if u.role!="business": fail(403,"Business account required")
+        require_business_phone(db,u,allow_testing=True)
+        throttle(db,"business-catalogue:"+u.id,100,3600)
+        r=locked(db,id);owner(r,u)
+        if r.kind!="businesses": fail(404,"Business listing not found")
+        if r.version!=x.version: fail(409,"Listing changed; reload and try again")
+        if r.status=="archived": fail(409,"This listing is archived. Contact support.")
+        # A catalogue update cannot alter the business profile or bypass review.
+        # New registration drafts and rejected profiles still need their details completed.
+        queued=r.status in {"review","approved"} or (r.published is not None and r.status=="draft")
+        data=validate_data("businesses",{**r.draft,"offers":x.offers},db,u,publish=queued)
+        if data==r.draft: return private(r)
+        r.draft=data;r.version+=1;r.updated=now()
+        audit(db,u,r,"catalogue_edit")
+        if queued:
+            r.status="review";r.review_note=""
+            audit(db,u,r,"submit","Catalogue changes submitted for approval")
+        db.commit();return private(r)
 
     @app.post(P+"/records/{id}/decision")
     def decide(id:str,x:Decision,u:Account=Depends(actor),db:Session=Depends(db_dep)):
@@ -723,7 +761,11 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if a in {"reject","archive"} and not x.note.strip(): fail(422,"Reason required")
         if a in {"submit","approve","publish"}: validate_data(r.kind,r.draft,db,u,a in {"approve","publish"})
         if a=="archive" and r.kind=="destinations" and db.scalar(select(func.count()).select_from(Record).where(Record.published_destination_id==r.id)): fail(409,"Archive published dependent records first")
-        if a=="publish":
+        # Businesses have a single editorial approval/publication step.
+        publish_now=a=="publish" or (a=="approve" and r.kind=="businesses")
+        if a=="publish" and r.kind=="businesses" and r.published==r.draft:
+            return private(r)  # Backwards-compatible retry; preserve the approval note.
+        if publish_now:
             if r.kind=="ads":
                 bills=list(db.scalars(select(Order).where(Order.record_id==r.id,Order.kind=="ad")))
                 if bills and max(bills,key=lambda x:(x.created,x.id)).status not in {"paid","completed"}: fail(409,"Advertising invoice must be paid before publication")
@@ -731,8 +773,10 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if a=="archive": r.published=None; r.published_media_id=None; r.published_destination_id=None
         r.status={"submit":"review","approve":"approved","reject":"rejected","publish":"approved","archive":"archived","reopen":"draft"}[a]
         r.review_note=x.note.strip(); r.version+=1; r.updated=now(); audit(db,u,r,a,r.review_note)
+        if a=="approve" and publish_now: audit(db,u,r,"publish","Published automatically on business approval")
         if unverified_business_listing: audit(db,u,r,"manual_business_review","Administrator "+a+" without SMS verification; mobile remains unverified.")
-        if r.owner_id and r.owner_id!=u.id: notify(db,r.owner_id,"Listing review",r.draft.get("title","Listing")+" · "+a,"/live/#workspace")
+        if r.owner_id and r.owner_id!=u.id:
+            notify(db,r.owner_id,"Listing live" if publish_now else "Listing review",r.draft.get("title","Listing")+(" is now live" if publish_now else " · "+a),"/live/#workspace")
         db.commit(); return private(r)
     def admin_event(db,u,target,action,note=""):
         db.add(AdminEvent(id=uid(),actor_id=u.id,target=target,action=action,note=note,at=now()))
@@ -860,13 +904,13 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         def settled(r):
             bills=list(db.scalars(select(Order).where(Order.record_id==r.id,Order.kind=="ad").order_by(Order.created.desc(),Order.id.desc()).limit(1)))
             return not bills or bills[0].status in {"paid","completed"}
-        return [public(r) for r in rows if settled(r) and r.published.get("category")==placement and (not r.published.get("destinationId") or r.published.get("destinationId")==destination_id) and (not r.published.get("start") or r.published["start"]<=today) and (not r.published.get("end") or r.published["end"]>=today)][:8]
+        return [public(r,db) for r in rows if settled(r) and r.published.get("category")==placement and (not r.published.get("destinationId") or r.published.get("destinationId")==destination_id) and (not r.published.get("start") or r.published["start"]<=today) and (not r.published.get("end") or r.published["end"]>=today)][:8]
     @app.get(P+"/catalog")
     def catalog(db:Session=Depends(db_dep)):
         # Single consistent published snapshot. Never include draft revisions, private IDs or ad records.
         rows=db.scalars(select(Record).where(Record.published.is_not(None),Record.kind!="ads").order_by(Record.kind,Record.id).limit(5001)).all()
         if len(rows)>5000: fail(503,"Catalog exceeds snapshot limit; use paginated public endpoints")
-        return {"records":[public(r) for r in rows],"settings":settings_data(db)}
+        return {"records":[public(r,db) for r in rows],"settings":settings_data(db)}
     def token_mail(db,u,purpose):
         token=secrets.token_urlsafe(40)
         db.execute(delete(MailToken).where(MailToken.account_id==u.id,MailToken.purpose==purpose))
@@ -916,7 +960,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return {"count":db.scalar(select(func.count()).select_from(CreatorFollow).where(CreatorFollow.creator_id==id))}
     @app.get(P+"/following")
     def following(u:Account=Depends(actor),db:Session=Depends(db_dep)):
-        return [public(r) for r in db.scalars(select(Record).join(CreatorFollow,CreatorFollow.creator_id==Record.id).where(CreatorFollow.account_id==u.id,Record.kind=="creators",Record.published.is_not(None)).limit(500))]
+        return [public(r,db) for r in db.scalars(select(Record).join(CreatorFollow,CreatorFollow.creator_id==Record.id).where(CreatorFollow.account_id==u.id,Record.kind=="creators",Record.published.is_not(None)).limit(500))]
     @app.put(P+"/following/{id}")
     def follow(id:str,x:FollowInput,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         db.scalar(select(Account).where(Account.id==u.id).with_for_update())
@@ -1004,7 +1048,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if not x.approved and not x.note.strip(): fail(422,"Reason required")
         r.status="approved" if x.approved else "rejected";admin_event(db,u,id,"review-"+r.status,x.note);notify(db,r.author_id,"Traveler review","Your review was "+r.status,"/live/#reviews/"+r.destination_id);db.commit();return {"ok":True}
     def published_destinations(db):
-        return [public(r) for r in db.scalars(select(Record).where(Record.kind=="destinations",Record.published.is_not(None)).order_by(Record.id))]
+        return [public(r,db) for r in db.scalars(select(Record).where(Record.kind=="destinations",Record.published.is_not(None)).order_by(Record.id))]
     @app.api_route("/destinations/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_directory(db:Session=Depends(db_dep)):
         return seo.directory(origin,published_destinations(db))
@@ -1013,7 +1057,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r=db.get(Record,id)
         if not r or r.kind!="destinations" or r.published is None: fail(404,"Destination not found")
         rows=db.scalars(select(Record).where(Record.published_destination_id==id,Record.published.is_not(None),Record.kind!="ads"))
-        return seo.destination(origin,public(r),[public(x) for x in rows])
+        return seo.destination(origin,public(r,db),[public(x,db) for x in rows])
     categories={"nature":"Nature","heritage":"Heritage","spiritual":"Spiritual","hidden-gems":"Hidden gems"}
     @app.api_route("/guides/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_guides(db:Session=Depends(db_dep)):

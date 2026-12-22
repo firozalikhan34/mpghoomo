@@ -143,7 +143,7 @@
         ],
         [
           "Why we use information",
-          "We provide account and discovery services, manage reservations, authenticate users, moderate content, prevent abuse, respond to support and maintain transaction/audit records. Optional aggregate usage counts are controlled in the live workspace. You can browse without registering, deny location access and decline optional Google ads. Essential login cookies are needed for authenticated features."
+          "We provide account and discovery services, manage reservations, authenticate users, moderate content, prevent abuse, respond to support and maintain transaction/audit records. Optional aggregate usage counts are controlled on the Cookie choices page. You can browse without registering, deny location access and decline optional Google ads. Essential login cookies are needed for authenticated features."
         ],
         [
           "Providers",
@@ -329,7 +329,7 @@
         ],
         [
           "Optional usage counts",
-          "The live workspace offers optional aggregate catalog, destination and share counts. This is a session-based choice; counts are not unique visitors. Use the control below to turn off the current browser session preference."
+          "Optional aggregate catalog, destination and share counts are off by default. This is a session-based choice; counts are not unique visitors. Use the controls below to allow or turn off the current browser session preference."
         ],
         [
           "Third-party services",

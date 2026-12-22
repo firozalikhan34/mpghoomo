@@ -735,7 +735,8 @@ def test_admin_business_review_independent_of_otp_policy(instance,monkeypatch):
         assert b.post(P+"/records/"+r["id"]+"/decision",json={"version":r["version"],"action":"approve"}).status_code==403
         assert other.get(P+"/public/businesses/"+r["id"]).status_code==404
         r=decision(c,r,"approve")
-        assert not r["published"]
+        assert r["published"] is True
+        assert other.get(P+"/public/businesses/"+r["id"]).status_code==200
         assert b.post(P+"/records/"+r["id"]+"/decision",json={"version":r["version"],"action":"publish"}).status_code==403
         r=decision(c,r,"publish")
         assert other.get(P+"/public/businesses/"+r["id"]).status_code==200
@@ -744,7 +745,7 @@ def test_admin_business_review_independent_of_otp_policy(instance,monkeypatch):
         from sqlalchemy import select
         with app.state.factory() as db:
             assert db.get(VerifiedPhone,result.json()["id"]) is None
-            assert len(list(db.scalars(select(Audit).where(Audit.record_id==r["id"],Audit.action=="manual_business_review"))))==2
+            assert len(list(db.scalars(select(Audit).where(Audit.record_id==r["id"],Audit.action=="manual_business_review"))))==1
         # Re-enable owner OTP enforcement; administrator review remains independent.
         r=b.put(P+"/records/"+r["id"],json={"version":r["version"],"data":r["data"]}).json()
         r=decision(b,r,"submit")
@@ -758,7 +759,7 @@ def test_admin_business_review_independent_of_otp_policy(instance,monkeypatch):
         assert b.get(P+"/auth/me").json()["phone_verified"] is False
         with app.state.factory() as db:
             assert db.get(VerifiedPhone,result.json()["id"]) is None
-            assert len(list(db.scalars(select(Audit).where(Audit.record_id==r["id"],Audit.action=="manual_business_review"))))==4
+            assert len(list(db.scalars(select(Audit).where(Audit.record_id==r["id"],Audit.action=="manual_business_review"))))==2
         verified=b.post(P+"/auth/verify-phone",json={"firebase_token":"test-phone-222222222"})
         assert verified.status_code==200,verified.text
         assert verified.json()["phone_verified"] is True
@@ -848,3 +849,47 @@ def test_manual_business_publication_does_not_enable_unverified_bookings(instanc
         assert verified.status_code==200,verified.text
         assert traveler.get(P+"/availability/"+r["id"]+"/room-deluxe",params=q).status_code==200
         assert traveler.post(P+"/bookings",json=payload).status_code==201
+
+def test_business_approval_publishes_and_catalogue_review_preserves_live_revision(instance,monkeypatch):
+    app,c=instance;login_admin(c)
+    d=publish(c,dest(c))
+    monkeypatch.setenv("BUSINESS_PHONE_OTP_REQUIRED","0")
+    with client(app) as owner,client(app) as stranger,client(app) as guest:
+        reg(owner,"business","v1114-owner@example.test",destination=d["id"],token="")
+        reg(stranger,"business","v1114-stranger@example.test",destination=d["id"],token="")
+        r=owner.get(P+"/records").json()[0]
+        rid=r["id"];path=P+"/business-listings/"+rid+"/catalogue"
+        item={"id":"room-1","name":"Deluxe room","price":"1200","unit":"per night","quantity":2,"capacity":2,"available":True}
+        assert guest.put(path,json={"version":r["version"],"offers":[item]}).status_code==401
+        assert stranger.put(path,json={"version":r["version"],"offers":[item]}).status_code==403
+        assert owner.put(path,json={"version":r["version"],"offers":[{**item,"quantity":-1}]}).status_code==422
+        response=owner.put(path,json={"version":r["version"],"offers":[item]})
+        assert response.status_code==200,response.text
+        r=response.json();assert r["status"]=="draft"
+        r=decision(owner,r,"submit")
+        assert guest.get(P+"/public/businesses/"+rid).status_code==404
+        r=decision(c,r,"approve","Manually checked listing")
+        assert r["status"]=="approved" and r["published"]
+        assert guest.get(P+"/public/businesses/"+rid).json()["booking_enabled"] is False
+        assert decision(c,r,"publish")["version"]==r["version"]
+        before=guest.get(P+"/public/businesses/"+rid).json()["data"]
+        assert before["offers"][0]["price"]=="1200"
+        response=owner.put(path,json={"version":r["version"],"offers":[{**item,"price":"1400"}]})
+        assert response.status_code==200,response.text
+        updated=response.json();assert updated["status"]=="review" and updated["published"]
+        assert guest.get(P+"/public/businesses/"+rid).json()["data"]==before
+        assert owner.put(path,json={"version":r["version"],"offers":[]}).status_code==409
+        assert owner.post(P+"/records/"+rid+"/decision",json={"version":updated["version"],"action":"approve"}).status_code==403
+        r=decision(c,updated,"approve")
+        assert guest.get(P+"/public/businesses/"+rid).json()["data"]["offers"][0]["price"]=="1400"
+        response=owner.put(path,json={"version":r["version"],"offers":[]})
+        assert response.status_code==200,response.text
+        r=decision(c,response.json(),"approve")
+        assert guest.get(P+"/public/businesses/"+rid).json()["data"]["offers"]==[]
+        # Previously approved but never published business can still be published once.
+        from backend.api import Record
+        with app.state.factory() as db:
+            legacy=db.get(Record,rid);legacy.published=None;legacy.published_media_id=None;legacy.published_destination_id=None;db.commit()
+        r=decision(c,r,"publish")
+        assert r["published"] is True
+        assert owner.get(P+"/auth/me").json()["phone_verified"] is False

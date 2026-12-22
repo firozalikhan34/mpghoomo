@@ -5,11 +5,11 @@ const a=(url,label)=>'<a class="l-outline" href="'+E(url)+'">'+E(t(label))+'</a>
 const money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR"}).format(n/100);
 const btn=(action,id,label)=>'<button type="button" class="l-outline" data-order="'+E(id)+'" data-action="'+E(action)+'">'+E(t(label))+'</button>';
 export const accountLinks=()=>'<div class="l-actions">'+a("#orders","My bookings & invoices")+a("#notifications","Notifications")+a("#delete-account","Delete account")+'</div>';
-export function bookingLinks(r){return r.inquiry_enabled?'<div class="l-actions">'+(r.data.offers||[]).filter(o=>o.bookable&&o.available).map(o=>a("#book/"+r.id+"/"+o.id,"Check availability: "+o.name)).join("")+'</div>':"";}
+export function bookingLinks(r){return r.booking_enabled===true?'<div class="l-actions">'+(r.data.offers||[]).filter(o=>o.bookable&&o.available).map(o=>a("#book/"+r.id+"/"+o.id,"Check availability: "+o.name)).join("")+'</div>':"";}
 const localDay=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+"-"+p.month+"-"+p.day;};
 export async function bookingPage(id,offerId,user){
  const r=await request("/public/businesses/"+encodeURIComponent(id)),o=(r.data.offers||[]).find(x=>x.id===offerId&&x.bookable&&x.available);
- if(!o)throw Error(t("This offer is not available for bookings"));
+ if(!r.booking_enabled||!o)return '<section class="l-panel"><h1>Contact the business</h1><p>Direct bookings are not available for this listing. Contact the business to ask about dates and prices.</p>'+a("#listing/businesses/"+id,"View business")+'</section>';
  const day=localDay(),next=new Date(day+"T00:00:00Z");next.setUTCDate(next.getUTCDate()+1);
  return '<section class="l-panel l-book"><p class="l-kicker">MPGHOOMO · DATE BOOKINGS</p><h1>'+E(r.data.title)+'</h1><h2>'+E(o.name)+'</h2><p>'+E(t("Choose your dates and check available units."))+'</p><form id="l-availability" data-record="'+E(id)+'" data-offer="'+E(offerId)+'"><div class="l-fields"><label>'+E(t("Start / check-in"))+'<input name="start" type="date" required min="'+day+'" value="'+day+'"></label><label>'+E(t("End / check-out"))+'<input name="end" type="date" required min="'+next.toISOString().slice(0,10)+'" value="'+next.toISOString().slice(0,10)+'"></label></div><button class="l-btn" type="submit">'+E(t("Check availability"))+'</button></form><div id="l-book-result" role="status"></div><p class="l-small">'+E(t("End date is excluded. Confirm cancellation terms directly with the business. Online payments are available only for configured merchants."))+'</p>'+(!user?a("#login","Sign in to book"):"")+'</section>';
 }

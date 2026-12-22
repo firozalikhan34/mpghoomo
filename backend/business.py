@@ -27,10 +27,11 @@ def offers(value):
         if bookable and (not quantity or not price or unit.lower() not in {"per night","per day"}): bad("Bookable offers require stock, price and per night/day unit")
         variant=text(x.get("variant",""),160);image=text(x.get("image",""),800);credit=text(x.get("credit",""),160);license=text(x.get("license",""),160)
         if image:
-            try:
-                u=urlsplit(image)
-                if u.scheme!="https" or not u.hostname or u.username or u.password or any(c.isspace() for c in image): raise ValueError()
-            except ValueError: bad("Use an HTTPS offer photo URL")
+            if not re.fullmatch(r"/api/v1/media/[a-f0-9]{32}",image):
+                try:
+                    u=urlsplit(image)
+                    if u.scheme!="https" or not u.hostname or u.username or u.password or any(c.isspace() for c in image): raise ValueError()
+                except ValueError: bad("Use an uploaded business photo or an HTTPS offer photo URL")
             if not credit or not license or re.search(r"unknown|pending|not confirmed",license,re.I): bad("Offer photo rights and credit required")
         start=text(x.get("available_from",""),10);end=text(x.get("available_until",""),10)
         try:
