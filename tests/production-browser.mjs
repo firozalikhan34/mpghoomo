@@ -28,6 +28,38 @@ try{
  const errors=[];page.on("pageerror",e=>errors.push(e.message));
  for(const path of ["/app.mjs","/discovery.mjs","/admin/entry.mjs","/live/client.mjs"]){const r=await page.request.get(base+path);assert.equal(r.status(),200,path);assert.match(r.headers()["content-type"],/^(application|text)\/javascript\b/,path);assert.equal(r.headers()["x-content-type-options"],"nosniff",path);}
  const empty=await browser.newPage();await empty.route("**/api/v1/catalog",async route=>{const response=await route.fetch();const data=await response.json();await route.fulfill({response,json:{...data,records:[]}});});await empty.goto(base+"/");await empty.locator(".mp-empty-hero").waitFor();assert.equal(await empty.locator(".mp-tile").count(),0);assert.equal(await empty.locator(".mp-reading-room").count(),1);await empty.close();
+ // Isolated published-catalog fixture: test the real homepage across the annual season boundaries.
+ const seasonal=await browser.newPage({viewport:{width:1365,height:900}});
+ const seasonalErrors=[];seasonal.on("pageerror",e=>seasonalErrors.push(e.message));
+ const seasonalPlaces=[["pachmarhi","Pachmarhi","Narmadapuram","Nature"],["khajuraho","Khajuraho","Chhatarpur","Heritage"],["maheshwar","Maheshwar","Khargone","Heritage"],["mandu","Mandu","Dhar","Heritage"],["orchha","Orchha","Niwari","Heritage"],["tamia","Tamia","Chhindwara","Nature"],["amarkantak","Amarkantak","Anuppur","Spiritual"],["patalpani","Patalpani","Indore","Nature"]];
+ await seasonal.route("**/api/v1/catalog",async route=>{
+  const response=await route.fetch(),data=await response.json(),sample=data.records.find(r=>r.kind==="destinations");
+  assert.ok(sample,"Published destination test fixture required");
+  const records=seasonalPlaces.map(([id,title,district,category],i)=>({...sample,id,data:{...sample.data,title,hindi:title,title_hi:title,district,category,latitude:22.5+i*.1,longitude:76+i*.1}}));
+  await route.fulfill({response,json:{...data,records}});
+ });
+ for(const [day,key,label] of [["2026-12-22","winter","Winter Special"],["2027-05-15","summer","Summer Special"],["2027-08-15","monsoon","Monsoon Special"]]){
+  await seasonal.clock.setFixedTime(new Date(day+"T12:00:00+05:30"));await seasonal.setViewportSize({width:1365,height:900});await seasonal.goto(base+"/");
+  const shelf=seasonal.locator("#explore + #season-special");await shelf.waitFor();
+  assert.equal(await shelf.getAttribute("data-season"),key);assert.equal(await shelf.locator("h2").innerText(),label);
+  const ids=await shelf.locator("[data-season-place]").evaluateAll(els=>els.map(e=>e.dataset.seasonPlace));
+  assert.equal(new Set(ids).size,ids.length);assert.ok(ids.length>0&&ids.length<=4);
+  if(key==="summer")assert.ok(ids.every(id=>["pachmarhi","tamia","amarkantak"].includes(id)));
+  if(key==="monsoon")assert.ok(ids.every(id=>["pachmarhi","tamia","amarkantak","patalpani","mandu","maheshwar"].includes(id)));
+  for(const width of [1365,390]){
+   await seasonal.setViewportSize({width,height:900});
+   const grid=await shelf.locator(".mp-season-grid").evaluate(e=>({columns:getComputedStyle(e).gridTemplateColumns.trim().split(/\s+/).length,width:e.getBoundingClientRect().width,viewport:innerWidth}));
+   assert.equal(grid.columns,width===1365?4:2);assert.ok(grid.width<=grid.viewport);
+   if(screenshots)await shelf.screenshot({path:screenshots+"/season-"+key+"-"+width+".png",animations:"disabled"});
+  }
+  if(key==="winter"){
+   await shelf.locator("[data-season-more]").click();
+   const next=await shelf.locator("[data-season-place]").evaluateAll(els=>els.map(e=>e.dataset.seasonPlace));
+   assert.notDeepEqual(next,ids);assert.equal(next.length,4);
+   const save=shelf.locator("[data-save]").first();await save.click();assert.equal(await save.getAttribute("aria-pressed"),"true");
+  }
+ }
+ assert.deepEqual(seasonalErrors,[]);await seasonal.close();
  let catalogs=0;let auths=0;
  page.on("request",r=>{if(r.url().endsWith("/api/v1/catalog"))catalogs++;if(r.url().endsWith("/api/v1/auth/me"))auths++;});
  await page.route("**/api/v1/catalog",async route=>{await new Promise(r=>setTimeout(r,500));await route.continue();});
@@ -193,7 +225,7 @@ try{
  await bp.locator(".l-business-card").filter({hasText:"Browser local hotel"}).waitFor();
  const mobileAccount=await (await bp.request.get(base+"/api/v1/auth/me")).json();
  assert.equal(mobileAccount.email,"");assert.equal(mobileAccount.mobile,"+919876543210");
- await bp.locator("[data-logout]").click();await bp.goto(base+"/live/#login/business");
+ await bp.locator("[data-logout]").click();await bp.waitForURL("**/live/#browse");await bp.locator("#l-auth").waitFor({state:"detached"});await bp.goto(base+"/live/#login/business");
  await bp.locator('#l-auth [name="email"]').fill("+91 98765 43210");
  await bp.locator('#l-auth [name="password"]').fill("Browser-business-password-123");
  await bp.locator('#l-auth button[type="submit"]').click();
