@@ -41,6 +41,17 @@ def main():
             else: db.add(AdminMFA(account_id=u.id,encrypted_secret=encrypt(key,secret),last_counter=-1))
             db.execute(delete(LoginSession).where(LoginSession.account_id==u.id))
             db.commit();print("Administrator MFA configured; sessions revoked")
+        elif cmd=="configure-weekstays-identity":
+            from .api import SiteSetting
+            if os.getenv("APP_ORIGIN","").rstrip("/") != "https://weekstays.in":
+                raise SystemExit("Expected APP_ORIGIN=https://weekstays.in")
+            identity={"operator_name":"Orcan AI","operator_address":"PU4, Vijay Nagar, Indore, Madhya Pradesh 452001, India","contact_email":"support@weekstays.com","contact_phone":"+919685045566"}
+            row=db.get(SiteSetting,"site")
+            current=dict(row.value or {}) if row else {}
+            if row: row.value={**current,**identity}
+            else: db.add(SiteSetting(key="site",value=identity))
+            db.commit()
+            print("Weekstays operator and support identity configured")
         elif cmd=="seed":
             path=Path(__file__).with_name("starter.json")
             raw=json.loads(path.read_text(encoding="utf-8"))
@@ -70,5 +81,5 @@ def main():
             db.execute(delete(UsedPhoneReset).where(UsedPhoneReset.expires<=now()))
             db.execute(delete(SupportTicket).where(SupportTicket.status=="closed",SupportTicket.closed<now()-90*86400))
             db.commit(); print("Expired sessions and rate buckets removed")
-        else: raise SystemExit("Use migrate, admin, mfa, seed, publish-starter, publish-district-catalog, publish-district-photos, reconcile, prune or preflight")
+        else: raise SystemExit("Use migrate, admin, mfa, seed, publish-starter, publish-district-catalog, publish-district-photos, reconcile, prune, configure-weekstays-identity or preflight")
 if __name__=="__main__": main()
