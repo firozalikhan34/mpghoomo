@@ -535,6 +535,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     app = FastAPI(title="MPGhoomo API", version="10.0", lifespan=lifespan, docs_url=None if os.getenv("APP_ENV") == "production" else "/docs", redoc_url=None)
     app.state.engine = engine
     app.state.factory = factory
+    from starlette.middleware.gzip import GZipMiddleware
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=4)
     @app.middleware("http")
     async def security(request: Request, call_next):
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
