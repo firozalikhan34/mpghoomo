@@ -1393,6 +1393,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     install_sponsorship(app,P,db_dep,actor,admin,throttle,active,admin_event,ip,secret)
     from .payment_settings import install as install_payment_settings
     install_payment_settings(app,P,db_dep,admin,throttle,admin_event,password_valid)
+    from .adsterra import install as install_adsterra
+    install_adsterra(app,P,db_dep,admin,throttle,admin_event,password_valid)
     return app
 
 app = create_app()
