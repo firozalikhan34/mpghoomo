@@ -23,9 +23,9 @@ export async function loadCatalog({force=false}={}){
  if(loading)return loading;
  if(liveCatalog&&!force)return;
  const seq=++loadSequence;
- const userPromise=request("/auth/me").then(async u=>({u,j:await request("/journey")})).catch(e=>({u:null,j:[],error:e}));
+ const userPromise=request("/auth/me",{signal:AbortSignal.timeout(4000)}).then(async u=>({u,j:await request("/journey",{signal:AbortSignal.timeout(4000)})})).catch(e=>({u:null,j:[],error:e}));
  loading=(async()=>{
-  const snapshot=await request("/catalog");
+  const snapshot=await request("/catalog",{signal:AbortSignal.timeout(12000)});
   const {u,j,error}=await userPromise;
   if(error&&error.status!==401&&error.status!==403)console.warn("Account journey unavailable",error.message);
   if(seq!==loadSequence)return;
