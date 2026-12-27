@@ -1262,9 +1262,9 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     categories={"nature":"Nature","heritage":"Heritage","spiritual":"Spiritual","hidden-gems":"Hidden gems"}
     @app.api_route("/guides/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_guides(db:Session=Depends(db_dep)):
-        body='<section class="g9-panel"><h1>MP travel guides</h1><div class="g9-nearby">'+''.join(seo.link("/guides/"+k+"/",v) for k,v in categories.items())+seo.link("/guides/near-indore/","Near Indore")+seo.link("/guides/near-bhopal/","Near Bhopal")+'</div></section>'
+        body='<section class="g9-panel"><h1>MP travel guides</h1><p>Plan a trip through Madhya Pradesh by interest or starting city. Discover heritage sites, natural landscapes, pilgrimage destinations and lesser-known places. Each collection links to published destination information; confirm current access and travel conditions before leaving.</p><div class="g9-nearby">'+''.join(seo.link("/guides/"+k+"/",v) for k,v in categories.items())+seo.link("/guides/near-indore/","Near Indore")+seo.link("/guides/near-bhopal/","Near Bhopal")+'</div></section>'
         return seo.guide(origin,"/guides/","MP travel guides","Explore by interest.",body,settings=settings_data(db))
-    @app.get("/guides/{kind}/",response_class=HTMLResponse,include_in_schema=False)
+    @app.api_route("/guides/{kind}/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_collection(kind:str,db:Session=Depends(db_dep)):
         rows=published_destinations(db)
         if kind in categories:
