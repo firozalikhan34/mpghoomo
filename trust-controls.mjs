@@ -1,6 +1,6 @@
 import {request} from "./live/client.mjs";
 const status=document.querySelector("#trust-status"),say=s=>{if(status)status.textContent=s;};
-document.querySelector("[data-disable-ads]")?.addEventListener("click",()=>{try{localStorage.setItem("mpghoomo.google.ads","no");say("Optional Google ads are off for this browser. Use Google My Ad Center and your consent manager for third-party choices.");}catch{say("Browser storage is unavailable.");}});
+document.querySelector("[data-disable-ads]")?.addEventListener("click",()=>{try{localStorage.setItem("mpghoomo.google.ads","no");localStorage.setItem("mpghoomo.adsterra.consent","no");say("Optional Google and Adsterra ads are off for this browser. Use Google My Ad Center and your consent manager for third-party choices.");}catch{say("Browser storage is unavailable.");}});
 document.querySelector("[data-enable-metrics]")?.addEventListener("click",()=>{try{sessionStorage.setItem("mpghoomo.live.metrics","1");say("Optional usage counts are enabled for this browser session. You can turn them off here at any time.");}catch{say("Browser storage is unavailable.");}});
 document.querySelector("[data-disable-metrics]")?.addEventListener("click",()=>{try{sessionStorage.setItem("mpghoomo.live.metrics","0");say("Optional usage counts are disabled for this browser session.");}catch{say("Browser storage is unavailable.");}});
 const form=document.querySelector("#support-form");
