@@ -37,4 +37,4 @@ async function graph(rel){
 }
 await graph("app.mjs");
 const hints=[...seen].filter(rel=>rel!=="app.mjs").map(rel=>'<link rel="modulepreload" href="./'+rel+'">').join("\n");
-await writeFile(hp,(await readFile(hp,"utf8")).replace("</head>",hints+"\n</head>"));
+await writeFile(hp,(await readFile(hp,"utf8")).replace("</head>",'<link rel="preconnect" href="https://upload.wikimedia.org"><link rel="dns-prefetch" href="https://i.ytimg.com">\n'+hints+"\n</head>"));
