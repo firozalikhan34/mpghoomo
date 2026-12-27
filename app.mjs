@@ -88,7 +88,7 @@ let renderEpoch=0;
 async function render(){const ticket=++renderEpoch;
   if(LIVE_MODE){const live=liveRoute(location.hash);if(live){const next=new URL("./live/",location.href);const via=new URLSearchParams(location.search).get("via");if(via)next.searchParams.set("via",via);const place=new URLSearchParams(location.hash.split("?")[1]||"").get("place");if(place)next.searchParams.set("place",place);next.hash=live;location.replace(next.href);return;}}
   if(LIVE_MODE&&!liveCatalog){
-   try{await loadCatalog();}catch(e){if(ticket===renderEpoch){app.innerHTML='<main class="mp-startup"><img src="./assets/mark.svg" width="60" height="60" alt=""><h1>Discovery temporarily unavailable</h1><p>The live catalog could not be loaded.</p><button type="button" data-retry>Try again</button><a href="./destinations/">Read destination guides</a></main>';app.querySelector("[data-retry]").onclick=()=>render();app.removeAttribute("aria-busy");}return;}
+   try{await loadCatalog();}catch(e){if(ticket===renderEpoch){console.warn("Live catalog unavailable",e);app.removeAttribute("aria-busy");}return;}
    if(ticket!==renderEpoch)return;
   }
   cleanupPublic();
