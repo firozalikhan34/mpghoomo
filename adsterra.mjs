@@ -19,7 +19,7 @@ export async function mountAdsterra(target,placement){
   };
   let allowed=false;try{allowed=localStorage.getItem("mpghoomo.adsterra.consent")==="yes";}catch{}
   if(allowed){show();return;}
-  button.onclick=()=>{try{localStorage.setItem("mpghoomo.adsterra.consent","yes");}catch{}show();};target.append(button);
+  button.onclick=()=>{try{localStorage.setItem("mpghoomo.adsterra.consent","yes");}catch{}show();};const info=document.createElement("a");info.href="/privacy.html";info.textContent=" Advertising privacy choices";target.append(button,info);
  }catch(e){console.warn("Optional advertising unavailable",e);}
 }
 for(const el of document.querySelectorAll("[data-adsterra]"))mountAdsterra(el,el.dataset.adsterra);
