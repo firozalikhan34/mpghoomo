@@ -88,7 +88,7 @@ let renderEpoch=0;
 async function render(){const ticket=++renderEpoch;
   if(LIVE_MODE){const live=liveRoute(location.hash);if(live){const next=new URL("./live/",location.href);const via=new URLSearchParams(location.search).get("via");if(via)next.searchParams.set("via",via);const place=new URLSearchParams(location.hash.split("?")[1]||"").get("place");if(place)next.searchParams.set("place",place);next.hash=live;location.replace(next.href);return;}}
   if(LIVE_MODE&&!liveCatalog){
-   try{await loadCatalog();}catch(e){if(ticket===renderEpoch){console.warn("Live catalog unavailable",e);app.removeAttribute("aria-busy");}return;}
+   try{await loadCatalog();}catch(e){if(ticket===renderEpoch){console.warn("Live catalog unavailable",e);app.removeAttribute("aria-busy");if(!app.querySelector("[data-catalog-retry]")){const retry=document.createElement("button");retry.type="button";retry.dataset.catalogRetry="";retry.textContent="Open interactive explorer";retry.onclick=()=>{retry.remove();render();};app.querySelector("main")?.prepend(retry);}}return;}
    if(ticket!==renderEpoch)return;
   }
   cleanupPublic();
@@ -102,7 +102,7 @@ async function render(){const ticket=++renderEpoch;
 }
 installLanguage(app);
 window.addEventListener("hashchange",()=>{if(location.hash!=="#register")step=0;render();window.scrollTo(0,0);});
-render();
+render().catch(error=>console.error("Initial explorer render",error));
 window.addEventListener("pageshow",e=>{if(LIVE_MODE&&e.persisted)loadCatalog({force:true}).then(render).catch(()=>{});});
 
 if(LIVE_MODE&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("./sw.js").catch(()=>{});
