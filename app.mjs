@@ -88,21 +88,21 @@ let renderEpoch=0;
 async function render(){const ticket=++renderEpoch;
   if(LIVE_MODE){const live=liveRoute(location.hash);if(live){const next=new URL("./live/",location.href);const via=new URLSearchParams(location.search).get("via");if(via)next.searchParams.set("via",via);const place=new URLSearchParams(location.hash.split("?")[1]||"").get("place");if(place)next.searchParams.set("place",place);next.hash=live;location.replace(next.href);return;}}
   if(LIVE_MODE&&!liveCatalog){
-   try{await loadCatalog();}catch(e){if(ticket===renderEpoch){console.warn("Live catalog unavailable",e);app.removeAttribute("aria-busy");if(!app.querySelector("[data-catalog-retry]")){const retry=document.createElement("button");retry.type="button";retry.dataset.catalogRetry="";retry.textContent="Open interactive explorer";retry.onclick=()=>{retry.remove();render();};app.querySelector("main")?.prepend(retry);}}return;}
+   try{await loadCatalog();}catch(e){if(ticket===renderEpoch){console.warn("Live catalog unavailable",e);app.removeAttribute("aria-busy");window.mpBootDone?.();if(!app.querySelector("[data-catalog-retry]")){const retry=document.createElement("button");retry.type="button";retry.dataset.catalogRetry="";retry.textContent="Open interactive explorer";retry.onclick=()=>{retry.remove();render();};app.querySelector("main")?.prepend(retry);}}return;}
    if(ticket!==renderEpoch)return;
   }
   cleanupPublic();
-  if(isPublicRoute(location.hash)){renderPublic(app,location.hash);refreshLanguage(app);app.removeAttribute("aria-busy");return;}
+  if(isPublicRoute(location.hash)){renderPublic(app,location.hash);refreshLanguage(app);app.removeAttribute("aria-busy");window.mpBootDone?.();return;}
   const route=normalizeRoute(location.hash,signedIn);
   const wanted="#"+route;
   if(location.hash!==wanted)history.replaceState(null,"",wanted);
   document.title=(route==="dashboard"?"Studio overview":route==="profile"?"Creator profile":route==="portfolio"?"Public portfolio":route==="content"?"Content studio":route==="collaborations"?"Creator connect":route==="login"?"Sign in":"Join the creators")+" · MPGhoomo";
   if(route==="dashboard")renderDashboard();else if(route==="profile")renderProfile();else if(["portfolio","content","collaborations"].includes(route))renderCreatorWorkspace(route);else if(route==="login")renderLogin();else renderRegister();
-  refreshLanguage(app);app.removeAttribute("aria-busy");
+  refreshLanguage(app);app.removeAttribute("aria-busy");window.mpBootDone?.();
 }
 installLanguage(app);
 window.addEventListener("hashchange",()=>{if(location.hash!=="#register")step=0;render();window.scrollTo(0,0);});
-render().catch(error=>console.error("Initial explorer render",error));
+render().catch(error=>{console.error("Initial explorer render",error);window.mpBootDone?.();});
 window.addEventListener("pageshow",e=>{if(LIVE_MODE&&e.persisted)loadCatalog({force:true}).then(render).catch(()=>{});});
 
 if(LIVE_MODE&&"serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("./sw.js").catch(()=>{});
