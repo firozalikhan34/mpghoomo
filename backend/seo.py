@@ -9,6 +9,8 @@ def safe_link(url,title):
     return link(url,title) if isinstance(url,str) and url.startswith("https://") else ""
 def guide(origin,path,title,description,body,ld=None,settings=None):
     from .legal import footer
+    placement="destination" if path.startswith("/destinations/") and path!="/destinations/" else "articles" if path in {"/mp-weekend-planning.html","/heritage-travel-guide.html","/waterfall-safety.html","/local-crafts-guide.html"} else ""
+    if placement: body+='<section data-adsterra="'+placement+'"></section><script type="module" src="/adsterra.mjs"></script>'
     url=origin+path
     settings=settings or {}
     brand=e(settings.get("name") or "MPGhoomo")
