@@ -1587,3 +1587,27 @@ def test_pageviews_ist_totals_retry_dedup_admin_and_bot_exclusion(instance,monke
     assert result["pageviews"]["total"]==14
     assert result["pageviews"]["since"]=="2026-12-27"
     assert not any(e["key"].startswith("pageview:") for e in result["events"])
+
+
+def test_admin_overview_counts_only_published_destinations_and_attractions(instance):
+    app,a=instance;login_admin(a)
+    def counts():
+        m=a.get(P+"/admin/metrics").json()
+        return m["published_destinations"],m["published_attractions"]
+    assert counts()==(0,0)
+    d=dest(a,"Unpublished destination")
+    assert counts()==(0,0)
+    d=publish(a,d)
+    assert counts()==(1,0)
+    r=draft(a,"attractions",{"title":"Live attraction","category":"Nature","destinationId":d["id"]})
+    assert r["published"] and counts()==(1,1)
+    dest(a,"Another draft")
+    assert counts()==(1,1)
+    # A pending destination edit leaves the existing public revision live.
+    edit=a.put(P+"/records/"+d["id"],json={"version":d["version"],"data":{**d["data"],"title":"Updated destination"}})
+    assert edit.status_code==200,edit.text
+    assert counts()==(1,1)
+    decision(a,r,"archive","Hide attraction")
+    assert counts()==(1,0)
+    decision(a,edit.json(),"archive","Hide destination")
+    assert counts()==(0,0)

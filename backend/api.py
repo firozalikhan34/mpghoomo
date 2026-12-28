@@ -1394,6 +1394,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return {"pending_entries":db.scalar(select(func.count()).select_from(Suggestion).where(Suggestion.status=="review")),"pending_reviews":db.scalar(select(func.count()).select_from(Review).where(Review.status=="review")),"suspended_accounts":db.scalar(select(func.count()).select_from(AccountState).where(AccountState.suspended.is_(True))),"accounts":db.scalar(select(func.count()).select_from(Account).where(Account.role.in_(ROLES))),
                 "referred_registrations":db.scalar(select(func.count()).select_from(Account).where(Account.referred_by.is_not(None))),
                 "published_records":db.scalar(select(func.count()).select_from(Record).where(Record.published.is_not(None))),
+                "published_destinations":db.scalar(select(func.count()).select_from(Record).where(Record.kind=="destinations",Record.published.is_not(None))),
+                "published_attractions":db.scalar(select(func.count()).select_from(Record).where(Record.kind=="attractions",Record.published.is_not(None))),
                 "pageviews":pageviews.summary(db,now()),
                 "events":[{"key":m.key,"count":m.count} for m in db.scalars(select(Metric).where(~Metric.key.like(pageviews.PREFIX+"%")).order_by(Metric.key.desc()).limit(200))]}
     @app.get(P+"/notifications")
