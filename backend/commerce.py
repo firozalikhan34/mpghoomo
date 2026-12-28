@@ -8,7 +8,7 @@ import re
 from fastapi import Depends, HTTPException
 from pydantic import Field
 from sqlalchemy import select,update,func,or_
-from . import gateway, cashfree
+from . import gateway, cashfree, onboarding
 from .business import DATE_BOOKING_TYPES, STAY_TYPES as STAY, TRANSPORT_TYPES as TRANSPORT
 
 HOLD={"confirmed","payment_pending","paid","cancel_requested","refund_required","payment_review"}
@@ -106,6 +106,8 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
             from .sponsorship import sync_campaign
             sync_campaign(db,r,state,active)
             state=r.status
+        if r.kind==onboarding.KIND and state=="paid":
+            onboarding.sync_paid(db,r)
         for aid in {r.buyer_id,r.seller_id}-{None}:
             notify(db,aid,"Order update",r.title+" · "+state.replace("_"," "),"/live/#orders")
     def sync(db,r,result):
@@ -199,6 +201,30 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
         notify(db,r.owner_id,"New booking",order.title+" · "+state.replace("_"," "),"/live/#orders")
         notify(db,u.id,"Booking created",order.title,"/live/#orders")
         db.commit();return jsonrow(order,u)
+    def owned_onboarding(db,id,u,lock=False):
+        if u.role!="business": fail(403,"Business account required")
+        require_business_phone(db,u,allow_testing=True)
+        r=lock_record(db,id) if lock else db.get(Record,id)
+        if not r or r.kind!="businesses" or r.owner_id!=u.id: fail(404,"Business listing unavailable")
+        return r
+    def onboarding_view(db,r,u):
+        orders=onboarding.latest(db,r)
+        return {"amount":onboarding.AMOUNT,"due":onboarding.due(db,r),"ready":onboarding.ready(r),
+            "configured":bool(cashfree.credentials(db=db)),"title":r.draft["title"],
+            "order":jsonrow(orders[0],u) if orders else None}
+    @app.get(P+"/business-onboarding/{id}")
+    def onboarding_status(id:str,u=Depends(actor),db=Depends(db_dep)):
+        return onboarding_view(db,owned_onboarding(db,id,u),u)
+    @app.post(P+"/business-onboarding/{id}")
+    def onboarding_order(id:str,u=Depends(actor),db=Depends(db_dep)):
+        throttle(db,"business-onboarding:"+u.id,30,3600)
+        r=owned_onboarding(db,id,u,True)
+        if r.status=="archived":fail(409,"Archived business cannot be submitted")
+        o=onboarding.create(db,r,u)
+        db.commit()
+        result=onboarding_view(db,r,u)
+        if o:result["order"]=jsonrow(o,u)
+        return result
     @app.get(P+"/orders")
     def my_orders(u=Depends(actor),db=Depends(db_dep)):
         return [jsonrow(r,u) for r in db.scalars(select(Order).where(or_(Order.buyer_id==u.id,Order.seller_id==u.id)).order_by(Order.created.desc(),Order.id).limit(200))]
@@ -233,6 +259,7 @@ def install(app,P,db_dep,actor,admin,throttle,active,require_business_phone,orig
             if r.method!="online": fail(422,"No online payment")
             reconcile_one(db,r)
         elif a=="cancel":
+            if r.kind==onboarding.KIND and r.status!="payment_pending":fail(409,"Contact MPGhoomo support for paid onboarding refund requests")
             if u.id not in {r.buyer_id,r.seller_id} and u.role!="admin": fail(403,"Not permitted")
             if r.status=="confirmed" and r.method=="onsite": transition(db,r,"cancelled")
             elif r.status=="payment_pending":

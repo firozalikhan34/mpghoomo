@@ -9,6 +9,8 @@ import uvicorn
 if os.getenv("APP_ENV")=="production" or not (make_url(str(app.state.engine.url)).database or "").endswith("browser_test.db"):
     raise RuntimeError("Use the isolated browser test database")
 os.environ["BUSINESS_PHONE_OTP_REQUIRED"]="0"  # Test-only signup policy for the isolated fixture.
+from backend import onboarding
+onboarding.due=lambda db,r:False  # Existing business profile browser regression fixture; fee gate covered by API tests.
 root=Path(os.environ["BROWSER_WEB_ROOT"])
 if not (root/"index.html").exists(): raise RuntimeError("Stage the web release first")
 Base.metadata.create_all(app.state.engine)

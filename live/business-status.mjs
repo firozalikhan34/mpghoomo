@@ -7,6 +7,7 @@ export function businessStatus(r){
   if(r.status==="draft")return {label:"Live · unsent changes",tone:"live",detail:"Your last approved listing is live. Submit your updated business details."};
   return {label:"Live",tone:"live",detail:"Your business is visible to travelers."};
  }
+ if(r.onboarding_ready&&r.onboarding_due)return {label:"Onboarding payment required",tone:"attention",detail:"Pay ₹249 once to submit this listing for review. Your details are saved."};
  if(r.status==="review")return {label:"Pending approval",tone:"pending",detail:"Our team is reviewing your business. No further action is needed right now."};
  if(r.status==="approved")return {label:"Approved · not yet live",tone:"pending",detail:"This is an older approval. An administrator needs to publish it once."};
  if(r.status==="rejected")return {label:"Changes requested",tone:"attention",detail:"Please update the details requested by our team and submit again."};

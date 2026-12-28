@@ -25,7 +25,7 @@ def mode(db=None):
 def marker(db=None):
     cfg=settings.state(db)
     return "cashfree:"+mode(db)+(":"+cfg["revision"] if cfg and cfg.get("revision") else "")
-def handles(row):return row.kind=="local_ad" and re.fullmatch(r"cashfree:(?:sandbox|production)(?::[a-f0-9]{32})?",row.offer_id or "") is not None
+def handles(row):return row.kind in {"local_ad","onboarding"} and re.fullmatch(r"cashfree:(?:sandbox|production)(?::[a-f0-9]{32})?",row.offer_id or "") is not None
 def order_mode(row):return row.offer_id.split(":")[1]
 def order_revision(row):
     parts=row.offer_id.split(":")
@@ -164,7 +164,7 @@ def ensure(db,row,origin,create=False):
         raw=call(row,"links","POST",{"link_id":row.id,"link_amount":row.amount/100,"link_currency":"INR","link_purpose":row.title[:500],"customer_details":customer(db,row),"link_partial_payments":False,
             "link_expiry_time":datetime.fromtimestamp(row.expires,timezone.utc).isoformat(),
             "link_notify":{"send_sms":False,"send_email":False,"send_whatsapp":False},"link_auto_reminders":False,
-            "link_meta":{"return_url":origin+"/live/?local_sponsorship="+quote(row.record_id,safe="")}},db=db)
+            "link_meta":{"return_url":origin+"/live/?"+("business_onboarding=" if row.kind=="onboarding" else "local_sponsorship=")+quote(row.record_id,safe="")}},db=db)
     return snapshot(row,raw,db)
 
 def verify(row,result):
