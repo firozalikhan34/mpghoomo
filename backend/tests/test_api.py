@@ -1496,3 +1496,45 @@ def test_admin_media_has_no_lifetime_quota(instance):
         with app.state.factory() as db:
             assert db.scalar(select(func.count()).select_from(Media).where(Media.owner_id==aid))==121
             assert db.scalar(select(func.count()).select_from(Media).where(Media.owner_id==cid))==100
+
+
+def test_admin_destination_save_publishes_new_cover_and_preserves_existing_draft_workflow(instance):
+    from backend.api import Record,Audit
+    from sqlalchemy import select
+    app,a=instance;login_admin(a)
+    original=publish(a,dest(a,"Lakshmani test"))
+    rid=original["id"]
+    buf=io.BytesIO();Image.new("RGB",(320,240),"green").save(buf,"JPEG")
+    uploaded=a.post(P+"/media",content=buf.getvalue(),headers={"Content-Type":"image/jpeg"})
+    assert uploaded.status_code==201,uploaded.text
+    media=uploaded.json()
+    data={**original["data"],"mediaId":media["id"],"source":"","credit":"","license":""}
+    draft_result=a.put(P+"/records/"+rid,json={"version":original["version"],"data":data})
+    assert draft_result.status_code==200,draft_result.text
+    pending=decision(a,draft_result.json(),"submit")
+    assert pending["status"]=="review"
+    with client(app) as guest:
+        old=guest.get(P+"/public/destinations/"+rid).json()
+        assert not old["data"].get("image")
+        # No second upload: promote the already-saved draft and its media in one transaction.
+        live=a.put(P+"/records/"+rid,json={"version":pending["version"],"data":pending["data"],"publish_now":True})
+        assert live.status_code==200,live.text
+        r=live.json();assert r["published"] and r["status"]=="approved"
+        assert guest.get(P+"/public/destinations/"+rid).json()["data"]["image"]==media["url"]
+        row=next(x for x in guest.get(P+"/catalog").json()["records"] if x["id"]==rid)
+        assert row["data"]["image"]==media["url"]
+        assert guest.get(media["url"]).status_code==200
+        assert a.put(P+"/records/"+rid,json={"version":pending["version"],"data":data,"publish_now":True}).status_code==409
+        invalid=a.put(P+"/records/"+rid,json={"version":r["version"],"data":{**data,"mediaId":"f"*32},"publish_now":True})
+        assert invalid.status_code==422
+        assert guest.get(P+"/public/destinations/"+rid).json()["data"]["image"]==media["url"]
+    new=a.post(P+"/records",json={"kind":"destinations","data":{**data,"title":"Another direct destination"},"publish_now":True})
+    assert new.status_code==201,new.text
+    assert new.json()["published"] and new.json()["status"]=="approved"
+    with client(app) as creator:
+        reg(creator,"creator","destination-direct-creator@example.test")
+        denied=creator.post(P+"/records",json={"kind":"creators","data":{"title":"Creator","category":"Travel"},"publish_now":True})
+        assert denied.status_code==403
+    with app.state.factory() as db:
+        assert db.get(Record,rid).published_media_id==media["id"]
+        assert db.scalar(select(Audit.id).where(Audit.record_id==rid,Audit.action=="publish",Audit.note=="Direct administrator destinations publication"))

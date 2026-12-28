@@ -145,8 +145,19 @@ try{
  await page.locator(".admin-shell").waitFor();await page.locator('a[href="#destinations/new"]').first().click();await page.locator("#record").waitFor();
  for(const [name,value] of Object.entries({title:"New published village",hindi:"नया गाँव",district:"Dhar",latitude:"22.4",longitude:"75.8",description:"New published browser record",source:"https://example.org/"}))await page.locator('#record [name="'+name+'"]').fill(value);
  await page.locator('#record select[name="category"]').selectOption("Nature");await page.locator('#record input[name="featured"]').check();await page.locator('#record button[type="submit"]').click();
- await page.locator('#decision select[name="action"] option[value="submit"]').waitFor({state:"attached"});
- for(const [act,next] of [["submit","approve"],["approve","publish"],["publish","publish"]]){await page.locator('#decision select[name="action"]').selectOption(act);await page.locator('#decision button[type="submit"]').click();await page.locator('#decision select[name="action"] option[value="'+next+'"]').waitFor({state:"attached"});await page.locator("#notice").filter({hasText:"Review decision saved"}).waitFor();}
+ await page.locator("#notice").filter({hasText:"Destination published successfully."}).waitFor();
+ assert.equal(await page.locator('#decision select[name="action"]').count(),0);
+ const newDestinationId=new URL(page.url()).hash.split("/").at(-1);
+ const cover64=await page.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=320;canvas.height=240;canvas.getContext("2d").fillRect(0,0,320,240);return canvas.toDataURL("image/jpeg").split(",")[1];});
+ await page.locator("#upload").setInputFiles({name:"destination-cover.jfif",mimeType:"image/jfif",buffer:Buffer.from(cover64,"base64")});
+ await page.locator("#upload-status").filter({hasText:"Image attached. Save & publish."}).waitFor();
+ await page.locator('#record button[type="submit"]').click();
+ await page.locator("#notice").filter({hasText:"Destination published successfully."}).waitFor();
+ const publicDestination=await (await page.request.get(base+"/api/v1/public/destinations/"+newDestinationId)).json();
+ assert.match(publicDestination.data.image,/^\/api\/v1\/media\/[a-f0-9]{32}$/);
+ await page.goto(base+"/#place/"+newDestinationId);
+ await page.locator(".v4-root").waitFor();
+ await page.locator('img[src="'+publicDestination.data.image+'"]').first().waitFor({state:"visible"});
  const response=await page.request.get(base+"/destinations/");assert.equal(response.status(),200);assert.match(await response.text(),/New published village/);
  await page.goto(base+"/admin/#attractions/new");
  await page.locator("#record").waitFor();
