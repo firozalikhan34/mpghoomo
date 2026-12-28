@@ -11,7 +11,10 @@ ORIGIN="https://testserver"
 P="/api/v1"
 PW="Test-password-1234"
 @pytest.fixture
-def instance(tmp_path):
+def instance(tmp_path,monkeypatch,request):
+    if not request.node.name.startswith("test_onboarding_"):
+        from backend import onboarding
+        monkeypatch.setattr(onboarding,"due",lambda db,r:False)  # Legacy flow regression fixture; real fee tests below.
     url=os.getenv("TEST_DATABASE_URL") or "sqlite:///"+str(tmp_path/"test.db")
     if not (make_url(url).database or "").endswith(("_test","test.db")):
         raise RuntimeError("Refuse destructive tests outside dedicated test database")
@@ -1295,3 +1298,74 @@ def test_admin_cashfree_keys_are_write_only_encrypted_and_versioned(instance,mon
             with app.state.factory() as db:
                 assert cashfree.credentials(db=db) is None
                 assert cashfree.credentials("sandbox",db=db,revision=rev,legacy=True)==("sandbox",raw["app_id"],raw["secret_key"])
+
+
+def test_onboarding_fee_gate_and_verified_payment(instance,monkeypatch):
+    from backend import cashfree
+    from backend.api import Order
+    from sqlalchemy import select
+    app,a=instance
+    login_admin(a);d=publish(a,dest(a))
+    with client(app) as b:
+        owner=reg(b,"business","onboarding@example.test",destination=d["id"])
+        r=b.get(P+"/records").json()[0];rid=r["id"]
+        assert r["onboarding_due"] and not r["onboarding_ready"]
+        payload={"version":r["version"],"title":"New paid shop","category":"Local shop","destinationId":d["id"],"location":"Indore","description":"A local shop","public_contact":"9876543210","hours":"","website":"","photo_ids":[],"photo_permission":False}
+        saved=b.put(P+"/business-listings/"+rid,json=payload)
+        assert saved.status_code==200,saved.text
+        r=saved.json();assert r["status"]=="draft" and r["onboarding_due"] and r["onboarding_ready"]
+        assert b.post(P+"/records/"+rid+"/decision",json={"version":r["version"],"action":"submit"}).status_code==402
+        assert a.post(P+"/records/"+rid+"/decision",json={"version":r["version"],"action":"approve"}).status_code==402
+        assert b.get(P+"/public/businesses/"+rid).status_code==404
+        route=P+"/business-onboarding/"+rid
+        assert b.get(route).json()["amount"]==24900
+        monkeypatch.setattr(cashfree,"credentials",lambda *a,**kw:("sandbox","key","secret"))
+        monkeypatch.setattr(cashfree,"marker",lambda db:"cashfree:sandbox")
+        first=b.post(route)
+        assert first.status_code==200,first.text
+        order=first.json()["order"];oid=order["id"]
+        assert order["amount"]==24900 and order["kind"]=="onboarding"
+        assert b.post(route).json()["order"]["id"]==oid
+        link="https://payments-test.cashfree.com/links/test"
+        def snapshot(db,row,origin,create=False):
+            return {"id":"cf_12345","short_url":link,"reference_id":row.id,"amount":row.amount,"currency":"INR","status":"created","amount_paid":0,"payments":[]}
+        monkeypatch.setattr(cashfree,"ensure",snapshot)
+        action=P+"/orders/"+oid+"/action"
+        assert b.post(action,json={"action":"pay"}).json()["status"]=="payment_pending"
+        assert b.get(route).json()["due"]
+        def paid(db,row,origin,create=False):
+            return {**snapshot(db,row,origin),"status":"paid","amount_paid":24900,"payments":[{"payment_id":"cf_98765","status":"captured","amount":24900}]}
+        monkeypatch.setattr(cashfree,"ensure",paid)
+        result=b.post(action,json={"action":"refresh"})
+        assert result.status_code==200,result.text
+        assert result.json()["status"]=="paid"
+        assert not b.get(route).json()["due"]
+        r=b.get(P+"/records").json()[0];assert r["status"]=="review"
+        r=decision(a,r,"approve");assert r["published"]
+        assert b.get(P+"/public/businesses/"+rid).status_code==200
+        payload.update(version=r["version"],description="Edited after payment")
+        r=b.put(P+"/business-listings/"+rid,json=payload).json()
+        assert r["status"]=="review" and not r["onboarding_due"]
+        assert b.post(route).json()["due"] is False
+        with app.state.factory() as db:
+            assert len(list(db.scalars(select(Order).where(Order.record_id==rid))))==1
+
+def test_onboarding_events_admin_and_dates(instance):
+    from backend.festivals import DEFAULTS,visible
+    app,a=instance
+    assert len(visible(DEFAULTS,"2026-12-28"))==2
+    assert [x["id"] for x in visible(DEFAULTS,"2026-12-29")]==["mandu-festival-2026"]
+    assert not visible(DEFAULTS,"2027-01-02")
+    assert a.get(P+"/admin/events").status_code==401
+    login_admin(a)
+    cfg=a.get(P+"/admin/events").json()
+    assert cfg["enabled"] and len(cfg["events"])==2
+    cfg["events"].append({"id":"future-test","title":"Future festival","location":"MP","start_date":"2099-01-01","end_date":"2099-01-02","description":"Test","source_url":"https://example.org","enabled":True})
+    res=a.put(P+"/admin/events",json=cfg);assert res.status_code==200,res.text
+    cfg=res.json()
+    assert any(e["id"]=="future-test" for e in a.get(P+"/catalog").json()["events"])
+    cfg["enabled"]=False
+    res=a.put(P+"/admin/events",json=cfg);assert res.status_code==200,res.text
+    assert a.get(P+"/catalog").json()["events"]==[]
+    assert len(a.get(P+"/admin/events").json()["events"])==3
+    assert a.put(P+"/admin/events",json=cfg).status_code==409

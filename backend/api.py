@@ -15,7 +15,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import FastAPI, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, HTMLResponse
-from . import mailer, seo, legal
+from . import mailer, seo, legal, onboarding, festivals
 from .mfa import verify_code
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (JSON, Boolean, ForeignKey, Integer, LargeBinary, String, Text,
@@ -633,9 +633,12 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return r
     def owner(r,u):
         if u.role != "admin" and r.owner_id != u.id: fail(403,"Not your record")
-    def private(r):
+    def private(r,db=None):
         result={"owner_id":r.owner_id,"id":r.id,"kind":r.kind,"status":r.status,"version":r.version,"data":r.draft,"published":r.published is not None,"review_note":r.review_note,"updated":r.updated}
         if r.kind=="businesses":
+            if db is not None:
+                result["onboarding_due"]=onboarding.due(db,r)
+                result["onboarding_ready"]=result["onboarding_due"] and onboarding.ready(r)
             result["published_bookable_ids"]=[o["id"] for o in (r.published or {}).get("offers",[]) if o.get("bookable") and o.get("available") and (r.published or {}).get("category") in DATE_BOOKING_TYPES]
         return result
     def public(r,db=None):
@@ -790,7 +793,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def records(limit:int=500,offset:int=0,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         q=select(Record).order_by(Record.updated.desc(),Record.id).offset(max(0,offset)).limit(min(max(1,limit),500))
         if u.role!="admin": q=q.where(Record.owner_id==u.id)
-        return [private(r) for r in db.scalars(q)]
+        return [private(r,db) for r in db.scalars(q)]
     @app.post(P+"/records",status_code=201)
     def create(x:Draft,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         require_business_phone(db,u,allow_testing=True)
@@ -842,9 +845,14 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         else:
             r.draft=data;r.status="draft";r.version+=1;r.updated=now();r.review_note=""
             audit(db,u,r,"edit")
-        r.status="review";r.version+=1;r.updated=now()
-        audit(db,u,r,"submit","Business details submitted for approval")
-        db.commit();return private(r)
+        db.flush()
+        if onboarding.due(db,r):
+            r.status="draft";r.review_note=onboarding.NOTE;r.version+=1;r.updated=now()
+            audit(db,u,r,"payment_pending","Business details saved; onboarding fee required")
+        else:
+            r.status="review";r.review_note="";r.version+=1;r.updated=now()
+            audit(db,u,r,"submit","Business details submitted for approval")
+        db.commit();return private(r,db)
 
     @app.post(P+"/business-listings",status_code=201)
     def create_business_listing(x:BusinessListing,u:Account=Depends(actor),db:Session=Depends(db_dep)):
@@ -865,7 +873,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if r.status=="archived": fail(409,"This listing is archived. Contact support.")
         # A catalogue update cannot alter the business profile or bypass review.
         # New registration drafts and rejected profiles still need their details completed.
-        queued=r.status in {"review","approved"} or (r.published is not None and r.status=="draft")
+        queued=(r.status in {"review","approved"} or (r.published is not None and r.status=="draft")) and not onboarding.due(db,r)
         data=validate_data("businesses",{**r.draft,"offers":x.offers},db,u,publish=queued)
         if data==r.draft: return private(r)
         r.draft=data;r.version+=1;r.updated=now()
@@ -882,6 +890,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if r.version!=x.version: fail(409,"Record changed; reload")
         a=x.action
         if a!="submit" and u.role!="admin": fail(403,"Administrator decision required")
+        if a in {"submit","approve","publish"} and onboarding.due(db,r): fail(402,"₹249 onboarding payment must be verified before review or publication")
         if a in {"approve","publish"} and r.owner_id and db.get(DeletedAccount,r.owner_id): fail(409,"Deleted account listing cannot be published")
         unverified_business_listing=False
         if a in {"approve","publish"} and r.kind=="businesses" and r.owner_id:
@@ -1081,7 +1090,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         # Single consistent published snapshot. Never include draft revisions, private IDs or ad records.
         rows=db.scalars(select(Record).where(Record.published.is_not(None),Record.kind!="ads").order_by(Record.kind,Record.id).limit(5001)).all()
         if len(rows)>5000: fail(503,"Catalog exceeds snapshot limit; use paginated public endpoints")
-        return {"records":[public(r,db) for r in rows],"settings":settings_data(db)}
+        return {"records":[public(r,db) for r in rows],"settings":settings_data(db),"events":festivals.public_events(db)}
     def token_mail(db,u,purpose):
         if not private_email(u.email): return False
         token=secrets.token_urlsafe(40)
@@ -1395,6 +1404,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     install_payment_settings(app,P,db_dep,admin,throttle,admin_event,password_valid)
     from .adsterra import install as install_adsterra
     install_adsterra(app,P,db_dep,admin,throttle,admin_event,password_valid)
+    festivals.install(app,P,db_dep,admin,throttle,admin_event)
     return app
 
 app = create_app()

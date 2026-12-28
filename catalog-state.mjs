@@ -3,7 +3,7 @@ import {localize} from "./i18n.mjs";
 import {places,videos} from "./places.mjs";
 import {directoryGroup} from "./business-types.mjs";
 import {request} from "./live/client.mjs";
-export let liveCatalog=false,site={},account=null;
+export let liveCatalog=false,site={},account=null,events=[];
 let records=[],journeys=new Map(),pending=new Set(),loadSequence=0,loading=null;
 export const recordsOf=(kind,id)=>records.filter(r=>r.kind===kind&&(!id||r.data.destinationId===id));
 const text=v=>typeof v==="string"?v:"";
@@ -18,7 +18,7 @@ export function project(snapshot){
  const reels=rows.filter(r=>r.kind==="reels").flatMap(r=>{const d=r.data;let id;try{const u=new URL(d.source);if(["youtube.com","www.youtube.com","m.youtube.com"].includes(u.hostname))id=u.searchParams.get("v")||u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{11})/)?.[1];else if(u.hostname==="youtu.be")id=u.pathname.slice(1).split("/")[0];}catch{}return /^[\w-]{11}$/.test(id||"")?[{id,name:text(d.title),creator:text(d.creator),place:text(d.destinationId),format:text(d.category),source:safe(d.source)}]:[];});
  return {destinations,reels,rows,settings:snapshot.settings};
 }
-export function applyCatalog(snapshot){const p=project(snapshot);places.splice(0,places.length,...p.destinations);videos.splice(0,videos.length,...p.reels);records=p.rows.map(r=>({...r,data:localize(r.data)}));site=p.settings;liveCatalog=true;}
+export function applyCatalog(snapshot){const p=project(snapshot);places.splice(0,places.length,...p.destinations);videos.splice(0,videos.length,...p.reels);records=p.rows.map(r=>({...r,data:localize(r.data)}));site=p.settings;events=Array.isArray(snapshot.events)?snapshot.events:[];liveCatalog=true;}
 export async function loadCatalog({force=false}={}){
  if(loading)return loading;
  if(liveCatalog&&!force)return;

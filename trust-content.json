@@ -59,7 +59,7 @@
         ],
         [
           "Support local communities",
-          "The platform is designed for hotels, homestays, artisans, shops, guides and transport providers. Browsing and basic listings are intended to remain free. Published listings are moderated; mobile verification establishes access to a number, not ownership or quality."
+          "The platform is designed for hotels, homestays, artisans, shops, guides and transport providers. Browsing and account registration are free. New business listings require a one-time ₹249 onboarding fee before editorial review. Published listings are moderated; mobile verification establishes access to a number, not ownership or quality."
         ],
         [
           "Editorial independence",
@@ -229,7 +229,7 @@
         ],
         [
           "Reservations and payment",
-          "Reservations cover specified dates, units and accepted price; the end date is excluded. Online booking payments use the configured merchant's hosted link. New local sponsorships use Cashfree hosted payment links on the platform account; older payment flows retain their original provider. Never share OTPs or payment credentials. Review business conditions and server-confirmed order status."
+          "Reservations cover specified dates, units and accepted price; the end date is excluded. Online booking payments use the configured merchant's hosted link. New business listings require a one-time ₹249 onboarding fee through Cashfree before editorial review; payment does not guarantee approval. Existing published listings are not charged again, and there is no recurring onboarding fee. New local sponsorships use Cashfree hosted payment links on the platform account; older payment flows retain their original provider. Never share OTPs or payment credentials. Review business conditions and server-confirmed order status."
         ],
         [
           "Cancellation and refunds",
@@ -387,7 +387,7 @@
         ],
         [
           "Support",
-          "Keep order and provider references. Contact the business and private MPGhoomo support. Never send OTPs, card numbers or payment passwords. Applicable consumer rights remain intact."
+          "For onboarding fee disputes, duplicate charges or rejected listings, contact MPGhoomo support with the order reference to request review or a refund; applicable consumer rights remain unaffected. Keep order and provider references. Contact the business and private MPGhoomo support. Never send OTPs, card numbers or payment passwords. Applicable consumer rights remain intact."
         ]
       ],
       "links": [
@@ -467,7 +467,7 @@
         ],
         [
           "Can I add a business?",
-          "In the live workspace select your business type and nearest destination and verify your mobile. The listing remains a draft until review. The preview is not real registration."
+          "In the live workspace select your business type and nearest destination and verify your mobile. Account registration is free. Pay the one-time ₹249 onboarding fee for a new listing; it remains private until payment verification and editorial approval. The preview is not real registration."
         ],
         [
           "Can creators contribute?",
