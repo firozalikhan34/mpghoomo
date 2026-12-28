@@ -1462,3 +1462,37 @@ def test_raster_upload_rejects_invalid_payloads(instance):
         ]:
             result=a.post(path,content=raw,headers={"Content-Type":mime})
             assert result.status_code==expected,result.text
+
+
+def test_admin_media_has_no_lifetime_quota(instance):
+    from backend.api import Media,Record
+    from sqlalchemy import select,func
+    app,a=instance;login_admin(a)
+    aid=a.get(P+"/auth/me").json()["id"]
+    d=publish(a,dest(a))
+    buf=io.BytesIO();Image.new("RGB",(32,32),"green").save(buf,"JPEG")
+    raw=buf.getvalue()
+    headers={"Content-Type":"image/jpeg"}
+    with client(app) as creator:
+        cid=reg(creator,"creator","media-quota-creator@example.test")["id"]
+        with app.state.factory() as db:
+            old_ids=[uid() for _ in range(100)]
+            db.add_all([Media(id=mid,owner_id=aid,content=raw,created=now()) for mid in old_ids])
+            db.add_all([Media(id=uid(),owner_id=cid,content=raw,created=now()) for _ in range(100)])
+            db.commit()
+        # Keep an existing published image live; quota changes must not delete it.
+        r=draft(a,"attractions",{"title":"Existing attraction","destinationId":d["id"],"category":"Nature","mediaId":old_ids[0]})
+        assert r["published"]
+        for _ in range(21):
+            response=a.post(P+"/media",content=raw,headers=headers)
+            assert response.status_code==201,response.text
+        mid=response.json()["id"]
+        updated=a.put(P+"/records/"+r["id"],json={"version":r["version"],"data":{**r["data"],"mediaId":mid}})
+        assert updated.status_code==200,updated.text
+        assert a.get(P+"/public/attractions/"+r["id"]).json()["data"]["image"]==P+"/media/"+mid
+        assert a.get(P+"/media/"+old_ids[0]).status_code==200
+        denied=creator.post(P+"/media",content=raw,headers=headers)
+        assert denied.status_code==409 and denied.json()["detail"]=="Media quota reached"
+        with app.state.factory() as db:
+            assert db.scalar(select(func.count()).select_from(Media).where(Media.owner_id==aid))==121
+            assert db.scalar(select(func.count()).select_from(Media).where(Media.owner_id==cid))==100

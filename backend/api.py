@@ -1338,8 +1338,14 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     async def upload(request:Request,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         require_business_phone(db,u,allow_testing=True)
         if u.role not in {"creator","business","admin"}: fail(403,"Contributor role required")
-        throttle(db,"media:"+u.id,20,3600)
-        if db.scalar(select(func.count()).select_from(Media).where(Media.owner_id==u.id))>=100: fail(409,"Media quota reached")
+        # Editorial staff manage the entire tourism catalog, not a personal gallery.
+        # No lifetime media count cap for administrators; retain a generous hourly
+        # abuse guard and the same decoded-image size/format validation.
+        if u.role=="admin":
+            throttle(db,"media:"+u.id,600,3600)
+        else:
+            throttle(db,"media:"+u.id,20,3600)
+            if db.scalar(select(func.count()).select_from(Media).where(Media.owner_id==u.id))>=100: fail(409,"Media quota reached")
         if not accepts_content_type(request.headers.get("content-type","")): fail(415,"Use "+FORMAT_LABEL)
         data=bytearray()
         async for chunk in request.stream():
