@@ -93,7 +93,8 @@ def test_review_publication_revision_and_archive(instance):
     assert c.put(P+"/records/"+r["id"],json={"version":old_version,"data":r["data"]}).status_code==409
     r=publish(c,r)
     assert c.get(P+"/public/destinations/"+r["id"]).json()["data"]["title"]=="Updated draft"
-    child=publish(c,draft(c,"attractions",{"title":"Trail","category":"Nature","destinationId":r["id"],"source":"https://example.org/source"}))
+    child=draft(c,"attractions",{"title":"Trail","category":"Nature","destinationId":r["id"],"source":"https://example.org/source"})
+    assert child["published"] and child["status"]=="approved"
     assert c.get(P+"/public/attractions?destination_id="+r["id"]).json()[0]["id"]==child["id"]
     assert c.post(P+"/records/"+r["id"]+"/decision",json={"version":r["version"],"action":"archive","note":"Test"}).status_code==409
     decision(c,child,"archive","Test");decision(c,r,"archive","Test")
@@ -1369,3 +1370,55 @@ def test_onboarding_events_admin_and_dates(instance):
     assert a.get(P+"/catalog").json()["events"]==[]
     assert len(a.get(P+"/admin/events").json()["events"])==3
     assert a.put(P+"/admin/events",json=cfg).status_code==409
+
+
+def test_admin_attractions_direct_publish_without_image_credit(instance):
+    from backend.api import Record,Audit
+    from sqlalchemy import select
+    app,a=instance;login_admin(a)
+    destination=publish(a,dest(a))
+    did=destination["id"]
+    data={"title":"Baijnath Mahadev","destinationId":did,"category":"Spiritual",
+          "description":"A local temple","image":"https://example.org/temple.jpg"}
+    created=a.post(P+"/records",json={"kind":"attractions","data":data})
+    assert created.status_code==201,created.text
+    r=created.json();rid=r["id"]
+    assert r["published"] and r["status"]=="approved"
+    assert a.get(P+"/public/attractions/"+rid).json()["data"]["image"]==data["image"]
+    assert a.get(P+"/public/attractions?destination_id="+did).json()[0]["id"]==rid
+    edited=a.put(P+"/records/"+rid,json={"version":r["version"],"data":{**data,"title":"Updated temple","license":"Rights not confirmed"}})
+    assert edited.status_code==200,edited.text
+    r=edited.json();assert r["status"]=="approved" and r["published"]
+    assert a.get(P+"/public/attractions/"+rid).json()["data"]["title"]=="Updated temple"
+    assert a.put(P+"/records/"+rid,json={"version":r["version"]-1,"data":data}).status_code==409
+    assert a.put(P+"/records/"+rid,json={"version":r["version"],"data":{**data,"destinationId":"missing"}}).status_code==422
+    assert a.get(P+"/public/attractions/"+rid).json()["data"]["title"]=="Updated temple"
+    pending=dest(a,"Not yet published")
+    assert a.post(P+"/records",json={"kind":"attractions","data":{**data,"destinationId":pending["id"]}}).status_code==422
+    # Uploaded media is public immediately, with no invented attribution.
+    buf=io.BytesIO();Image.new("RGB",(20,20),"green").save(buf,"PNG")
+    m=a.post(P+"/media",content=buf.getvalue(),headers={"Content-Type":"image/png"})
+    assert m.status_code==201,m.text
+    media=m.json()
+    r=a.put(P+"/records/"+rid,json={"version":r["version"],"data":{**data,"mediaId":media["id"],"image":"","credit":"","license":""}}).json()
+    with client(app) as traveler:
+        reg(traveler,"traveler","direct-attraction-traveler@example.test")
+        assert traveler.get(media["url"]).status_code==200
+        assert traveler.post(P+"/records",json={"kind":"attractions","data":data}).status_code==403
+        assert traveler.put(P+"/records/"+rid,json={"version":r["version"],"data":data}).status_code==403
+        assert traveler.post(P+"/records/"+rid+"/decision",json={"version":r["version"],"action":"publish"}).status_code==403
+    assert a.get(P+"/public/attractions/"+rid).json()["data"]["image"]==media["url"]
+    r=decision(a,r,"archive","Temporarily hidden")
+    assert a.get(P+"/public/attractions/"+rid).status_code==404
+    restored=a.put(P+"/records/"+rid,json={"version":r["version"],"data":data})
+    assert restored.status_code==200 and restored.json()["published"]
+    # Existing pending attractions can be published directly without review.
+    with app.state.factory() as db:
+        db.add(Record(id="legacy-pending-attraction",kind="attractions",owner_id=None,status="review",version=2,draft=data,published=None,updated=now(),review_note="Image credit and confirmed rights required"))
+        db.commit()
+    response=a.post(P+"/records/legacy-pending-attraction/decision",json={"version":2,"action":"publish"})
+    assert response.status_code==200,response.text
+    assert response.json()["published"] and response.json()["review_note"]==""
+    assert a.get(P+"/public/attractions/legacy-pending-attraction").status_code==200
+    with app.state.factory() as db:
+        assert db.scalar(select(Audit.id).where(Audit.record_id==rid,Audit.action=="publish"))

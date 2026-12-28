@@ -484,9 +484,12 @@ def validate_data(kind, data, db, actor=None, publish=False):
         m=db.get(Media,mid)
         if not m or (actor and actor.role!="admin" and m.owner_id!=actor.id): fail(422,"Media not available")
     if publish:
-        if kind in {"destinations", "attractions", "gallery", "knowledge"} and not out.get("source"): fail(422, "Supporting source required")
+        # Admin attractions are first-party editorial entries. Provenance is optional
+        # metadata, not a second approval gate; preserve any values supplied.
+        admin_attraction=kind=="attractions" and actor is not None and actor.role=="admin"
+        if not admin_attraction and kind in {"destinations", "attractions", "gallery", "knowledge"} and not out.get("source"): fail(422, "Supporting source required")
         if kind == "gallery" and not (out.get("image") or out.get("mediaId")): fail(422, "Gallery image required")
-        if out.get("image") or out.get("mediaId"):
+        if not admin_attraction and (out.get("image") or out.get("mediaId")):
             if not out.get("credit") or not out.get("license") or re.search(r"unknown|pending|not confirmed", out["license"], re.I): fail(422, "Image credit and confirmed rights required")
     return out
 
@@ -794,25 +797,39 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         q=select(Record).order_by(Record.updated.desc(),Record.id).offset(max(0,offset)).limit(min(max(1,limit),500))
         if u.role!="admin": q=q.where(Record.owner_id==u.id)
         return [private(r,db) for r in db.scalars(q)]
+    def publish_admin_attraction(db,u,r):
+        # The caller has authenticated the administrator and validated the entire
+        # revision, including the linked published destination and media.
+        r.published=dict(r.draft)
+        r.published_media_id=r.draft.get("mediaId") or None
+        r.published_destination_id=r.draft["destinationId"]
+        r.status="approved";r.review_note="";r.updated=now()
+        audit(db,u,r,"publish","Direct administrator attraction publication")
     @app.post(P+"/records",status_code=201)
     def create(x:Draft,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         require_business_phone(db,u,allow_testing=True)
         if u.role!="admin" and x.kind not in OWNER_TYPES.get(u.role,set()): fail(403,"Role cannot create this record")
         throttle(db,"create:"+u.id,60,3600)
-        data=validate_data(x.kind,x.data,db,u)
+        direct=u.role=="admin" and x.kind=="attractions"
+        data=validate_data(x.kind,x.data,db,u,publish=direct)
         r=Record(id=uid(),kind=x.kind,owner_id=u.id,status="draft",version=1,draft=data,published=None,updated=now(),review_note="")
-        db.add(r); audit(db,u,r,"create"); db.commit()
+        db.add(r); audit(db,u,r,"create")
+        if direct: publish_admin_attraction(db,u,r)
+        db.commit()
         return private(r)
     @app.put(P+"/records/{id}")
     def edit(id:str,x:Edit,u:Account=Depends(actor),db:Session=Depends(db_dep)):
         require_business_phone(db,u,allow_testing=True)
         r=locked(db,id); owner(r,u)
         if r.version!=x.version: fail(409,"Record changed; reload")
-        if r.status=="archived": fail(409,"Reopen archived record first")
+        direct=u.role=="admin" and r.kind=="attractions"
+        if r.status=="archived" and not direct: fail(409,"Reopen archived record first")
         data=dict(x.data)
         if r.kind=="businesses" and "offers" not in data and "offers" in r.draft: data["offers"]=r.draft["offers"]
-        r.draft=validate_data(r.kind,data,db,u); r.status="draft"; r.version+=1; r.updated=now(); r.review_note=""
-        audit(db,u,r,"edit"); db.commit(); return private(r)
+        r.draft=validate_data(r.kind,data,db,u,publish=direct); r.status="draft"; r.version+=1; r.updated=now(); r.review_note=""
+        audit(db,u,r,"edit")
+        if direct: publish_admin_attraction(db,u,r)
+        db.commit(); return private(r)
     def submit_business_listing(x:BusinessListing,u,db,id=None):
         if u.role!="business": fail(403,"Business account required")
         require_business_phone(db,u,allow_testing=True)
@@ -890,6 +907,14 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if r.version!=x.version: fail(409,"Record changed; reload")
         a=x.action
         if a!="submit" and u.role!="admin": fail(403,"Administrator decision required")
+        # Existing pending/draft attractions can also be published through a
+        # legacy admin client without the submit -> approve -> publish sequence.
+        if u.role=="admin" and r.kind=="attractions" and a in {"submit","approve","publish"}:
+            if r.status=="archived":fail(409,"Save & publish to restore an archived attraction")
+            r.draft=validate_data(r.kind,r.draft,db,u,publish=True)
+            r.version+=1
+            publish_admin_attraction(db,u,r)
+            db.commit();return private(r)
         if a in {"submit","approve","publish"} and onboarding.due(db,r): fail(402,"₹249 onboarding payment must be verified before review or publication")
         if a in {"approve","publish"} and r.owner_id and db.get(DeletedAccount,r.owner_id): fail(409,"Deleted account listing cannot be published")
         unverified_business_listing=False

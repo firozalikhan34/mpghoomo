@@ -148,6 +148,27 @@ try{
  await page.locator('#decision select[name="action"] option[value="submit"]').waitFor({state:"attached"});
  for(const [act,next] of [["submit","approve"],["approve","publish"],["publish","publish"]]){await page.locator('#decision select[name="action"]').selectOption(act);await page.locator('#decision button[type="submit"]').click();await page.locator('#decision select[name="action"] option[value="'+next+'"]').waitFor({state:"attached"});await page.locator("#notice").filter({hasText:"Review decision saved"}).waitFor();}
  const response=await page.request.get(base+"/destinations/");assert.equal(response.status(),200);assert.match(await response.text(),/New published village/);
+ await page.goto(base+"/admin/#attractions/new");
+ await page.locator("#record").waitFor();
+ const attraction=page.locator("#record");
+ await attraction.locator('[name="title"]').fill("Browser direct attraction");
+ await attraction.locator('[name="destinationId"]').selectOption("browser-place");
+ await attraction.locator('[name="category"]').fill("Spiritual");
+ await attraction.locator('[name="description"]').fill("Direct admin publication without photo metadata.");
+ await attraction.locator('[name="image"]').fill("https://example.org/attraction.jpg");
+ assert.equal(await attraction.locator('[name="credit"]').getAttribute("required"),null);
+ assert.equal(await attraction.locator('[name="license"]').getAttribute("required"),null);
+ await attraction.getByRole("button",{name:"Save & publish",exact:true}).click();
+ await page.locator("#notice").filter({hasText:"Attraction published successfully."}).waitFor();
+ assert.equal(await page.locator('#decision select[name="action"]').count(),0);
+ const publicAttractions=await (await page.request.get(base+"/api/v1/public/attractions?destination_id=browser-place")).json();
+ const directAttraction=publicAttractions.find(x=>x.data.title==="Browser direct attraction");
+ assert.ok(directAttraction);
+ await page.locator('#record [name="title"]').fill("Browser updated attraction");
+ await page.locator('#record button[type="submit"]').click();
+ await page.locator("#notice").filter({hasText:"Attraction published successfully."}).waitFor();
+ assert.equal((await (await page.request.get(base+"/api/v1/public/attractions/"+directAttraction.id)).json()).data.title,"Browser updated attraction");
+
  await page.goto(base+"/");await page.locator(".mp-hero").waitFor();assert.match(await page.locator(".mp-bento").innerText(),/New published village/);
  await page.locator('footer a[href="./privacy.html"]').click();await page.locator("h1").filter({hasText:"Privacy Policy"}).waitFor();assert.match(await page.locator("main").innerText(),/Google advertising/);
  await page.goto(base+"/contact.html");await page.locator("#support-form").waitFor();await page.locator('#support-form input[name="email"]').fill("browser-visitor@example.test");await page.locator('#support-form select[name="topic"]').selectOption("General feedback");await page.locator('#support-form textarea[name="message"]').fill("Browser smoke support message.");await page.locator('#support-form input[name="consent"]').check();await page.locator('#support-form button[type="submit"]').click();await page.locator("#trust-status").filter({hasText:"Message received"}).waitFor();
