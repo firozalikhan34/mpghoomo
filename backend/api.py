@@ -23,6 +23,7 @@ from sqlalchemy import (JSON, Boolean, ForeignKey, Integer, LargeBinary, String,
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, Session, sessionmaker
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
+from .image_upload import FORMATS as UPLOAD_IMAGE_FORMATS, FORMAT_LABEL, accepts_content_type
 from .phone import web_config, verified_claims, verify_firebase, business_phone_required
 from .business import BUSINESS_TYPES, LEGACY_TYPES, DATE_BOOKING_TYPES, offers
 
@@ -1027,14 +1028,14 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     @app.post(P+"/admin/site-logo",status_code=201)
     async def upload_site_logo(request:Request,u:Account=Depends(admin),db:Session=Depends(db_dep)):
         throttle(db,"site-logo:"+u.id,12,3600)
-        if request.headers.get("content-type","").split(";")[0] not in {"image/png","image/jpeg","image/webp"}:fail(415,"Use PNG, JPEG or WebP")
+        if not accepts_content_type(request.headers.get("content-type","")):fail(415,"Use "+FORMAT_LABEL)
         data=bytearray()
         async for chunk in request.stream():
             data.extend(chunk)
             if len(data)>IMAGE_LIMIT:fail(413,"Logo exceeds 3 MB")
         try:
-            with Image.open(io.BytesIO(data)) as im:
-                if im.format not in {"PNG","JPEG","WEBP"} or im.width*im.height>12_000_000:fail(422,"Invalid logo image")
+            with Image.open(io.BytesIO(data),formats=UPLOAD_IMAGE_FORMATS) as im:
+                if im.format not in UPLOAD_IMAGE_FORMATS or im.width*im.height>12_000_000:fail(422,"Invalid logo image")
                 im=ImageOps.exif_transpose(im).convert("RGBA")
                 im.thumbnail((1200,480))
                 buf=io.BytesIO();im.save(buf,format="PNG",optimize=True)
@@ -1339,14 +1340,14 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if u.role not in {"creator","business","admin"}: fail(403,"Contributor role required")
         throttle(db,"media:"+u.id,20,3600)
         if db.scalar(select(func.count()).select_from(Media).where(Media.owner_id==u.id))>=100: fail(409,"Media quota reached")
-        if request.headers.get("content-type","").split(";")[0] not in {"image/jpeg","image/png","image/webp"}: fail(415,"Use JPEG, PNG or WebP")
+        if not accepts_content_type(request.headers.get("content-type","")): fail(415,"Use "+FORMAT_LABEL)
         data=bytearray()
         async for chunk in request.stream():
             data.extend(chunk)
             if len(data)>IMAGE_LIMIT: fail(413,"Image exceeds 3 MB")
         try:
-            with Image.open(io.BytesIO(data)) as im:
-                if im.format not in {"JPEG","PNG","WEBP"} or im.width*im.height>12_000_000: fail(422,"Invalid image")
+            with Image.open(io.BytesIO(data),formats=UPLOAD_IMAGE_FORMATS) as im:
+                if im.format not in UPLOAD_IMAGE_FORMATS or im.width*im.height>12_000_000: fail(422,"Invalid image")
                 im=ImageOps.exif_transpose(im).convert("RGB"); im.thumbnail((1600,1600))
                 buf=io.BytesIO(); im.save(buf,format="JPEG",quality=83,optimize=True)
         except (UnidentifiedImageError,OSError,ValueError,Image.DecompressionBombError): fail(422,"Invalid image")

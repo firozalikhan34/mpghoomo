@@ -273,7 +273,8 @@ try{
  assert.equal(await details.locator('[name="public_contact"]').inputValue(),"9876543210");
  await details.locator('[name="description"]').fill("Simple local hotel listing.");
  const b64s=await bp.evaluate(()=>["#447744","#997744"].map(color=>{const canvas=document.createElement("canvas");canvas.width=320;canvas.height=240;const c=canvas.getContext("2d");c.fillStyle=color;c.fillRect(0,0,320,240);return canvas.toDataURL("image/jpeg").split(",")[1];}));
- await details.locator("#l-business-photos").setInputFiles(b64s.map((x,i)=>({name:"room-"+i+".jpg",mimeType:"image/jpeg",buffer:Buffer.from(x,"base64")})));
+ const webp64=await bp.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=320;canvas.height=240;canvas.getContext("2d").fillRect(0,0,320,240);const data=canvas.toDataURL("image/webp");if(!data.startsWith("data:image/webp;"))throw Error("Browser WebP encoder unavailable");return data.split(",")[1];});
+ await details.locator("#l-business-photos").setInputFiles([{name:"room-0.jfif",mimeType:"application/octet-stream",buffer:Buffer.from(b64s[0],"base64")},{name:"room-1.webp",mimeType:"image/webp",buffer:Buffer.from(webp64,"base64")}]);
  await details.locator("[data-business-photo-status]").filter({hasText:"2 photos ready"}).waitFor();
  assert.equal(await details.locator(".l-business-thumbs img").count(),2);
  await details.locator('[name="photo_permission"]').check();
@@ -456,7 +457,7 @@ try{
  await page.locator('#settings [name="contact_whatsapp"]').fill("9876543211");
  await page.locator('#settings button[type="submit"]').click();
  await page.locator("#notice").filter({hasText:"Site settings saved."}).waitFor();
- await page.locator('#site-logo-upload [name="logo_file"]').setInputFiles({name:"test-logo.jpg",mimeType:"image/jpeg",buffer:Buffer.from(b64s[0],"base64")});
+ await page.locator('#site-logo-upload [name="logo_file"]').setInputFiles({name:"test-logo.jfif",mimeType:"image/jfif",buffer:Buffer.from(b64s[0],"base64")});
  await page.locator('#site-logo-upload button[type="submit"]').click();
  await page.locator("#notice").filter({hasText:"Website logo published."}).waitFor();
  assert.equal(await page.locator(".sidebar .site-custom-logo").count(),1);

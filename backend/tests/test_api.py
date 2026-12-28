@@ -1422,3 +1422,43 @@ def test_admin_attractions_direct_publish_without_image_credit(instance):
     assert a.get(P+"/public/attractions/legacy-pending-attraction").status_code==200
     with app.state.factory() as db:
         assert db.scalar(select(Audit.id).where(Audit.record_id==rid,Audit.action=="publish"))
+
+
+@pytest.mark.parametrize("fmt,mime",[
+    ("JPEG","image/jpeg"),("JPEG","image/jfif"),("JPEG","image/pjpeg"),
+    ("JPEG","application/octet-stream"),("PNG","image/png"),
+    ("WEBP","image/webp"),("AVIF","image/avif"),("AVIF","application/octet-stream"),
+])
+def test_raster_upload_formats(instance,fmt,mime):
+    from backend.entries import image_bytes
+    import base64
+    app,a=instance;login_admin(a)
+    buf=io.BytesIO()
+    Image.new("RGB",(420,300),"#335544").save(buf,format=fmt)
+    raw=buf.getvalue()
+    media=a.post(P+"/media",content=raw,headers={"Content-Type":mime})
+    assert media.status_code==201,media.text
+    got=a.get(media.json()["url"])
+    assert got.status_code==200 and got.headers["content-type"]=="image/jpeg"
+    with Image.open(io.BytesIO(got.content)) as im:
+        assert im.format=="JPEG" and im.size==(420,300)
+    logo=a.post(P+"/admin/site-logo",content=raw,headers={"Content-Type":mime})
+    assert logo.status_code==201,logo.text
+    with Image.open(io.BytesIO(a.get(P+"/site-logo").content)) as im:
+        assert im.format=="PNG" and im.size==(420,300)
+    with Image.open(io.BytesIO(image_bytes(base64.b64encode(raw).decode()))) as im:
+        assert im.format=="JPEG" and im.size==(420,300)
+
+def test_raster_upload_rejects_invalid_payloads(instance):
+    app,a=instance;login_admin(a)
+    gif=io.BytesIO();Image.new("RGB",(10,10),"green").save(gif,format="GIF")
+    for path in (P+"/media",P+"/admin/site-logo"):
+        for mime,raw,expected in [
+            ("image/avif",b"not a real AVIF",422),
+            ("image/jfif",b"<svg/>",422),
+            ("application/octet-stream",gif.getvalue(),422),
+            ("image/svg+xml",b"<svg/>",415),
+            ("image/webp",b"x"*(3*1024*1024+1),413)
+        ]:
+            result=a.post(path,content=raw,headers={"Content-Type":mime})
+            assert result.status_code==expected,result.text

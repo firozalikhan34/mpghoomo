@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
 from .api import Input, Account, AccountState, Suggestion, SuggestionDetails, Record, Media, Audit, PolicyAcceptance, PH, EMAIL, COOKIE, GUEST_ENTRY_ID, GUEST_ENTRY_EMAIL, GUEST_ENTRY_ROLE, uid, now, fail, clean, https, notify, validate_data, record_media_ids
 from . import legal, mailer
+from .image_upload import FORMATS as UPLOAD_IMAGE_FORMATS, FORMAT_LABEL
 
 DISTRICTS=frozenset(json.loads(Path(__file__).with_name("district_catalog.json").read_text(encoding="utf-8"))["districts"])
 CATEGORIES=("Heritage","Nature","Hidden gems","Spiritual","Other")
@@ -91,9 +92,9 @@ def image_bytes(encoded):
     try:
         raw=base64.b64decode(encoded,validate=True)
         if not raw or len(raw)>MAX_PHOTO: fail(413,"Photo too large")
-        with Image.open(io.BytesIO(raw)) as im:
-            if im.format not in {"JPEG","PNG","WEBP"} or im.width*im.height>12_000_000 or min(im.size)<200:
-                fail(422,"Use a clear JPEG, PNG or WebP photograph of at least 200px per side")
+        with Image.open(io.BytesIO(raw),formats=UPLOAD_IMAGE_FORMATS) as im:
+            if im.format not in UPLOAD_IMAGE_FORMATS or im.width*im.height>12_000_000 or min(im.size)<200:
+                fail(422,"Use a clear "+FORMAT_LABEL+" photograph of at least 200px per side")
             im=ImageOps.exif_transpose(im).convert("RGB")
             im.thumbnail((1440,1440))
             out=io.BytesIO();im.save(out,"JPEG",quality=83,optimize=True)

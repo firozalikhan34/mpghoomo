@@ -7,7 +7,10 @@ from . import mailer,gateway,cashfree
 from .phone import web_config
 def report(app):
     from .api import Base,Account,AdminMFA,Record,SiteSetting
+    from PIL import features
     checks={}
+    checks["image_avif_decoder"]=features.check("avif")
+    checks["image_webp_decoder"]=features.check("webp")
     checks["production_environment"]=os.getenv("APP_ENV")=="production" and os.getenv("COOKIE_SECURE")=="1" and len(os.getenv("APP_SECRET",""))>=32 and os.getenv("APP_ORIGIN","").startswith("https://")
     checks["mysql_connection"]=app.state.engine.dialect.name=="mysql"
     checks["schema"]=set(Base.metadata.tables).issubset(set(inspect(app.state.engine).get_table_names()))
