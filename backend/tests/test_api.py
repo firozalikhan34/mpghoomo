@@ -1538,3 +1538,52 @@ def test_admin_destination_save_publishes_new_cover_and_preserves_existing_draft
     with app.state.factory() as db:
         assert db.get(Record,rid).published_media_id==media["id"]
         assert db.scalar(select(Audit.id).where(Audit.record_id==rid,Audit.action=="publish",Audit.note=="Direct administrator destinations publication"))
+
+
+def test_pageviews_ist_totals_retry_dedup_admin_and_bot_exclusion(instance,monkeypatch):
+    from datetime import datetime,timezone
+    from backend import api
+    from backend.pageviews import day_at
+    app,a=instance;login_admin(a)
+    before=int(datetime(2026,12,28,18,29,59,tzinfo=timezone.utc).timestamp())
+    after=before+1
+    assert day_at(before)=="2026-12-28" and day_at(after)=="2026-12-29"
+    # Patch clock after logging in; use a future-enough session expiry in the test.
+    from backend.api import LoginSession
+    from sqlalchemy import update
+    with app.state.factory() as db:
+        db.execute(update(LoginSession).values(expires=after+86400));db.commit()
+    clock=[before]
+    monkeypatch.setattr(api,"now",lambda:clock[0])
+    # Seed an older measured day, then cross midnight in India during collection.
+    from backend.api import Metric
+    from backend.pageviews import summary
+    with app.state.factory() as db:
+        db.add(Metric(key="pageview:2026-12-27",count=12));db.commit()
+        assert summary(db,before)["today"]==0 and summary(db,after)["total"]==12
+    path=P+"/pageviews"
+    headers={"User-Agent":"Mozilla/5.0 Chrome/140.0 Safari/537.36","Sec-Fetch-Site":"same-origin","Origin":ORIGIN}
+    def data():return {"view_id":uid(),"surface":"explorer"}
+    with client(app) as guest:
+        first=data()
+        res=guest.post(path,json=first,headers=headers)
+        assert res.status_code==202 and res.json()["counted"],res.text
+        assert guest.post(path,json=first,headers=headers).json()["counted"] is False
+        assert guest.post(path,json=data(),headers={**headers,"User-Agent":"Googlebot"}).json()["counted"] is False
+        assert guest.post(path,json=data(),headers={**headers,"Sec-GPC":"1"}).json()["counted"] is False
+        assert guest.post(path,json=data(),headers={**headers,"Sec-Purpose":"prefetch"}).json()["counted"] is False
+        assert guest.post(path,json=data(),headers={**headers,"Origin":"https://other.example"}).status_code==403
+        assert guest.post(path,json={"view_id":"invalid","surface":"explorer"},headers=headers).status_code==422
+        assert guest.post(path,json={**data(),"surface":"admin"},headers=headers).status_code==422
+        assert guest.get(P+"/admin/metrics").status_code==401
+        assert a.get(P+"/admin/metrics").json()["pageviews"]["today"]==1
+        clock[0]=after
+        assert a.get(P+"/admin/metrics").json()["pageviews"]["today"]==0
+        assert guest.post(path,json=first,headers=headers).json()["counted"] is False
+        assert guest.post(path,json=data(),headers=headers).json()["counted"] is True
+    assert a.post(path,json=data(),headers=headers).json()["counted"] is False
+    result=a.get(P+"/admin/metrics").json()
+    assert result["pageviews"]["today"]==1 and result["pageviews"]["day"]=="2026-12-29"
+    assert result["pageviews"]["total"]==14
+    assert result["pageviews"]["since"]=="2026-12-27"
+    assert not any(e["key"].startswith("pageview:") for e in result["events"])

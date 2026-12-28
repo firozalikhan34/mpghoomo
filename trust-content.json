@@ -143,7 +143,7 @@
         ],
         [
           "Why we use information",
-          "We provide account and discovery services, manage reservations, authenticate users, moderate content, prevent abuse, respond to support and maintain transaction/audit records. Optional aggregate usage counts are controlled on the Cookie choices page. You can browse without registering, deny location access and decline optional Google ads. Essential login cookies are needed for authenticated features."
+          "We provide account and discovery services, manage reservations, authenticate users, moderate content, prevent abuse, respond to support and maintain transaction/audit records. In the live service, anonymous aggregate public page views are measured by default without a tracking cookie or persistent visitor ID. A short-lived random per-view receipt prevents duplicate retries; abuse-protection keys are hashed. Known bots and administrator sessions are excluded. Use Cookie choices to turn off usage measurement for the browser session; supported privacy signals are respected. Other optional usage events remain opt-in. You can browse without registering, deny location access and decline optional Google ads. Essential login cookies are needed for authenticated features."
         ],
         [
           "Providers",
@@ -329,7 +329,7 @@
         ],
         [
           "Optional usage counts",
-          "Optional aggregate catalog, destination and share counts are off by default. This is a session-based choice; counts are not unique visitors. Use the controls below to allow or turn off the current browser session preference."
+          "The live service counts anonymous aggregate public page views by default without a tracking cookie or persistent visitor ID. Other optional catalog, destination and share events are off unless enabled. Counts are not unique visitors. Use the controls below to allow or turn off usage counts for the current browser session."
         ],
         [
           "Third-party services",

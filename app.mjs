@@ -1,4 +1,5 @@
 import {installLanguage,refreshLanguage} from "./i18n.mjs";
+import {recordPageView,explorerViewKey} from "./pageviews.mjs";
 import {loadCatalog,liveCatalog} from "./catalog-state.mjs";
 import {LIVE_MODE,liveRoute} from "./live-mode.mjs";
 import {loadWorkspace,saveWorkspace,freshWorkspace,clearWorkspace} from "./creator-store.mjs";
@@ -92,7 +93,8 @@ async function render(){const ticket=++renderEpoch;
    if(ticket!==renderEpoch)return;
   }
   cleanupPublic();
-  if(isPublicRoute(location.hash)){renderPublic(app,location.hash);refreshLanguage(app);app.removeAttribute("aria-busy");window.mpBootDone?.();return;}
+  if(isPublicRoute(location.hash)){renderPublic(app,location.hash);refreshLanguage(app);app.removeAttribute("aria-busy");window.mpBootDone?.();if(LIVE_MODE)recordPageView(explorerViewKey(location.hash,!!app.querySelector(".mp-home,.mp-empty-hero")),"explorer");return;}
+  recordPageView(null);
   const route=normalizeRoute(location.hash,signedIn);
   const wanted="#"+route;
   if(location.hash!==wanted)history.replaceState(null,"",wanted);

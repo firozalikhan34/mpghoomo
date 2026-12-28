@@ -22,7 +22,7 @@ def guide(origin,path,title,description,body,ld=None,settings=None):
       '<meta property="og:title" content="'+e(title)+'"><meta property="og:description" content="'+e(description[:280])+'"><meta property="og:url" content="'+e(url)+'">'
       '<link rel="stylesheet" href="/growth.css"><script type="application/ld+json">'+schema+'</script></head><body class="g9-guide">'
       '<header class="g9-header"><a class="g9-brand" href="/">'+logo_html+'</a><nav>'+link("/destinations/","Destinations")+" "+link("/guides/","Travel guides")+" "+link("/#ai","Ghoomo AI")+" "+link("/travel-tips.html","Travel reading room")+'</nav></header>'
-      '<main class="g9-wrap">'+body+'</main><footer class="g9-footer"><div>MPGhoomo · Source-linked published catalog. Confirm travel conditions before visiting.</div>'+footer()+'</footer></body></html>')
+      '<main class="g9-wrap">'+body+'</main><footer class="g9-footer"><div>MPGhoomo · Source-linked published catalog. Confirm travel conditions before visiting.</div>'+footer()+'</footer><script type="module" src="/pageviews.mjs"></script></body></html>')
 def cards(rows):
     return '<div class="g9-cards">'+''.join('<article>'+image(r["data"])+'<div><p class="g9-label">'+e(r["data"].get("district"))+'</p><h3>'+link("/destinations/"+quote(r["id"])+"/",r["data"]["title"])+'</h3><p>'+e(r["data"].get("description"))+'</p></div></article>' for r in rows)+'</div>'
 def image(d):

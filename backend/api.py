@@ -15,7 +15,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import FastAPI, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, HTMLResponse
-from . import mailer, seo, legal, onboarding, festivals
+from . import mailer, seo, legal, onboarding, festivals, pageviews
 from .mfa import verify_code
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (JSON, Boolean, ForeignKey, Integer, LargeBinary, String, Text,
@@ -1394,7 +1394,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         return {"pending_entries":db.scalar(select(func.count()).select_from(Suggestion).where(Suggestion.status=="review")),"pending_reviews":db.scalar(select(func.count()).select_from(Review).where(Review.status=="review")),"suspended_accounts":db.scalar(select(func.count()).select_from(AccountState).where(AccountState.suspended.is_(True))),"accounts":db.scalar(select(func.count()).select_from(Account).where(Account.role.in_(ROLES))),
                 "referred_registrations":db.scalar(select(func.count()).select_from(Account).where(Account.referred_by.is_not(None))),
                 "published_records":db.scalar(select(func.count()).select_from(Record).where(Record.published.is_not(None))),
-                "events":[{"key":m.key,"count":m.count} for m in db.scalars(select(Metric).order_by(Metric.key.desc()).limit(200))]}
+                "pageviews":pageviews.summary(db,now()),
+                "events":[{"key":m.key,"count":m.count} for m in db.scalars(select(Metric).where(~Metric.key.like(pageviews.PREFIX+"%")).order_by(Metric.key.desc()).limit(200))]}
     @app.get(P+"/notifications")
     def notifications(u:Account=Depends(actor),db:Session=Depends(db_dep)):
         return {"unread":db.scalar(select(func.count()).select_from(Notice).where(Notice.account_id==u.id,Notice.read.is_(False))),"items":[{"id":r.id,"title":r.title,"body":r.body,"path":r.path,"read":r.read,"created":r.created} for r in db.scalars(select(Notice).where(Notice.account_id==u.id).order_by(Notice.created.desc(),Notice.id).limit(100))]}
@@ -1442,6 +1443,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     from .adsterra import install as install_adsterra
     install_adsterra(app,P,db_dep,admin,throttle,admin_event,password_valid)
     festivals.install(app,P,db_dep,admin,throttle,admin_event)
+    pageviews.install(app,P,db_dep,origin,throttle,ip)
     return app
 
 app = create_app()

@@ -73,6 +73,22 @@ try{
   }
  }
  assert.deepEqual(seasonalErrors,[]);await seasonal.close();
+ // Verify pageview collection before the remaining browser smoke assertions.
+ const traffic=await browser.newContext({userAgent:"Mozilla/5.0 Chrome/140.0 Safari/537.36"});
+ const visit=await traffic.newPage();
+ const counted=()=>visit.waitForResponse(r=>r.url().endsWith("/api/v1/pageviews")&&r.request().method()==="POST");
+ let observed=counted();
+ await visit.goto(base+"/");
+ assert.equal((await (await observed).json()).counted,true);
+ await visit.locator(".mp-hero").waitFor();
+ observed=counted();
+ await visit.evaluate(()=>{location.hash="#place/browser-place";});
+ assert.equal((await (await observed).json()).counted,true);
+ await visit.locator(".v4-root").waitFor();
+ observed=counted();
+ await visit.goto(base+"/destinations/browser-place/");
+ assert.equal((await (await observed).json()).counted,true);
+ await traffic.close();
  let catalogs=0;let auths=0;
  page.on("request",r=>{if(r.url().endsWith("/api/v1/catalog"))catalogs++;if(r.url().endsWith("/api/v1/auth/me"))auths++;});
  await page.route("**/api/v1/catalog",async route=>{await new Promise(r=>setTimeout(r,500));await route.continue();});
