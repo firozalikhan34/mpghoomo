@@ -641,6 +641,10 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if u.role != "admin" and r.owner_id != u.id: fail(403,"Not your record")
     def private(r,db=None):
         result={"owner_id":r.owner_id,"id":r.id,"kind":r.kind,"status":r.status,"version":r.version,"data":r.draft,"published":r.published is not None,"review_note":r.review_note,"updated":r.updated}
+        if r.kind in {"destinations","attractions"}:
+            # Match the effective cover returned by the public catalogue, not
+            # the current draft. The admin can distinguish unpublished photos.
+            result["published_image"]=("/api/v1/media/"+r.published_media_id if r.published_media_id else r.published.get("image","")) if r.published is not None else ""
         if r.kind=="businesses":
             if db is not None:
                 result["onboarding_due"]=onboarding.due(db,r)

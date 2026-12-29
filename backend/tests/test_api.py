@@ -1611,3 +1611,28 @@ def test_admin_overview_counts_only_published_destinations_and_attractions(insta
     assert counts()==(1,0)
     decision(a,edit.json(),"archive","Hide destination")
     assert counts()==(0,0)
+
+
+def test_admin_record_image_status_uses_public_revision_not_draft(instance):
+    app,a=instance;login_admin(a)
+    d=publish(a,dest(a,"Image status destination"))
+    rid=d["id"]
+    def row(id):
+        return next(x for x in a.get(P+"/records").json() if x["id"]==id)
+    assert row(rid)["published_image"]==""
+    buf=io.BytesIO();Image.new("RGB",(32,32),"green").save(buf,"JPEG")
+    m=a.post(P+"/media",content=buf.getvalue(),headers={"Content-Type":"image/jpeg"})
+    assert m.status_code==201,m.text
+    media=m.json()
+    draft_result=a.put(P+"/records/"+rid,json={"version":d["version"],"data":{**d["data"],"mediaId":media["id"]}})
+    assert draft_result.status_code==200,draft_result.text
+    pending=row(rid)
+    assert pending["data"]["mediaId"]==media["id"] and pending["published_image"]==""
+    live=a.put(P+"/records/"+rid,json={"version":pending["version"],"data":pending["data"],"publish_now":True})
+    assert live.status_code==200,live.text
+    assert row(rid)["published_image"]==media["url"]
+    assert a.get(P+"/public/destinations/"+rid).json()["data"]["image"]==media["url"]
+    attraction=draft(a,"attractions",{"title":"Image status attraction","category":"Nature","destinationId":rid,"image":"https://example.org/cover.webp"})
+    assert row(attraction["id"])["published_image"]=="https://example.org/cover.webp"
+    archived=decision(a,attraction,"archive","Hidden")
+    assert not archived["published"] and row(attraction["id"])["published_image"]==""

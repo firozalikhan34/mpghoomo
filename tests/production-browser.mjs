@@ -164,6 +164,13 @@ try{
  await page.locator("#notice").filter({hasText:"Destination published successfully."}).waitFor();
  assert.equal(await page.locator('#decision select[name="action"]').count(),0);
  const newDestinationId=new URL(page.url()).hash.split("/").at(-1);
+ await page.goto(base+"/admin/#destinations");
+ await page.locator("#results th").filter({hasText:"Image status"}).waitFor();
+ assert.equal(await page.locator("#results th").first().textContent(),"S.No.");
+ const missingDestination=page.locator("#results tbody tr").filter({hasText:"New published village"});
+ assert.match(await missingDestination.innerText(),/Missing image/);
+ await missingDestination.getByRole("link",{name:"Open →"}).click();
+ await page.locator("#record").waitFor();
  const cover64=await page.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=320;canvas.height=240;canvas.getContext("2d").fillRect(0,0,320,240);return canvas.toDataURL("image/jpeg").split(",")[1];});
  await page.locator("#upload").setInputFiles({name:"destination-cover.jfif",mimeType:"image/jfif",buffer:Buffer.from(cover64,"base64")});
  await page.locator("#upload-status").filter({hasText:"Image attached. Save & publish."}).waitFor();
@@ -171,6 +178,13 @@ try{
  await page.locator("#notice").filter({hasText:"Destination published successfully."}).waitFor();
  const publicDestination=await (await page.request.get(base+"/api/v1/public/destinations/"+newDestinationId)).json();
  assert.match(publicDestination.data.image,/^\/api\/v1\/media\/[a-f0-9]{32}$/);
+ await page.goto(base+"/admin/#destinations");
+ const imageDestination=page.locator("#results tbody tr").filter({hasText:"New published village"});
+ await imageDestination.getByText("Image added",{exact:true}).waitFor();
+ await page.locator("#q").fill("New published village");
+ await page.locator("#results tbody tr").first().waitFor();
+ assert.equal(await page.locator("#results tbody tr").count(),1);
+ assert.equal(await page.locator("#results tbody tr td").first().textContent(),"1");
  await page.goto(base+"/#place/"+newDestinationId);
  await page.locator(".v4-root").waitFor();
  await page.locator('img[src="'+publicDestination.data.image+'"]').first().waitFor({state:"visible"});
@@ -195,6 +209,10 @@ try{
  await page.locator('#record button[type="submit"]').click();
  await page.locator("#notice").filter({hasText:"Attraction published successfully."}).waitFor();
  assert.equal((await (await page.request.get(base+"/api/v1/public/attractions/"+directAttraction.id)).json()).data.title,"Browser updated attraction");
+ await page.goto(base+"/admin/#attractions");
+ await page.locator("#results th").filter({hasText:"Image status"}).waitFor();
+ assert.equal(await page.locator("#results th").first().textContent(),"S.No.");
+ await page.locator("#results tbody tr").filter({hasText:"Browser updated attraction"}).getByText("Image added",{exact:true}).waitFor();
 
  await page.goto(base+"/");await page.locator(".mp-hero").waitFor();assert.match(await page.locator(".mp-bento").innerText(),/New published village/);
  await page.locator('footer a[href="./privacy.html"]').click();await page.locator("h1").filter({hasText:"Privacy Policy"}).waitFor();assert.match(await page.locator("main").innerText(),/Google advertising/);
