@@ -72,6 +72,25 @@ try{
    const save=shelf.locator("[data-save]").first();await save.click();assert.equal(await save.getAttribute("aria-pressed"),"true");
   }
  }
+ // Hero recommendations must never overlay the live slide caption or controls.
+ await seasonal.emulateMedia({reducedMotion:"reduce"});
+ for(const width of [1920,1365,1024,768,390,320]){
+  await seasonal.setViewportSize({width,height:900});
+  await seasonal.locator(".mp-hero-frame").waitFor();
+  await seasonal.locator('[data-hero="1"]').click();
+  await seasonal.locator(".d-hero-label h3").evaluate(e=>{e.textContent="Sanjay–Dubri Forest Landscape and Ancient Temple Heritage Trail";});
+  const layout=await seasonal.locator(".mp-stage").evaluate(stage=>{
+   const rect=s=>{const el=stage.querySelector(s),r=el.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height,scroll:el.scrollWidth,client:el.clientWidth};};
+   return {frame:rect(".mp-hero-frame"),label:rect(".d-hero-label"),title:rect(".d-hero-label h3"),card:rect(".mp-postcard"),controls:rect(".mp-slidebar"),arrow:rect("#mp-hero-link"),stage:stage.getBoundingClientRect().toJSON(),viewport:innerWidth};
+  });
+  const {frame,label,title,card,controls,arrow,stage,viewport}=layout;
+  assert.ok(card.top>=frame.bottom-1,"Postcard overlaps hero at "+width+": "+JSON.stringify(layout));
+  assert.ok(controls.top>=frame.bottom-1,"Controls overlap hero at "+width);
+  assert.ok(label.left>=frame.left-1&&label.right<=arrow.left+1&&label.top>=frame.top-1&&label.bottom<=frame.bottom+1,"Caption clipped at "+width+": "+JSON.stringify(layout));
+  assert.ok(title.scroll<=title.client+1,"Destination title overflows at "+width);
+  assert.ok(card.left>=stage.left-1&&card.right<=stage.right+1&&frame.right<=viewport+1,"Hero overflows viewport at "+width);
+  if(screenshots)await seasonal.locator(".mp-hero").screenshot({path:screenshots+"/hero-layout-"+width+".png",animations:"disabled"});
+ }
  assert.deepEqual(seasonalErrors,[]);await seasonal.close();
  // Verify pageview collection before the remaining browser smoke assertions.
  const traffic=await browser.newContext({userAgent:"Mozilla/5.0 Chrome/140.0 Safari/537.36"});
