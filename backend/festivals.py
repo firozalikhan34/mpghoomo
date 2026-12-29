@@ -2,6 +2,7 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from copy import deepcopy
+import re
 from urllib.parse import urlsplit, quote
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -41,6 +42,25 @@ DETAILS={
     }
 }
 
+# Licensed destination context, not photos of the festival itself.
+COVERS={
+    "mandu-festival-2026":{
+        "image_url":"https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/JahazMahal.jpg/960px-JahazMahal.jpg",
+        "image_credit":"Jahaz Mahal, Mandu — Aamin (resized)",
+        "image_source":"https://commons.wikimedia.org/wiki/File:JahazMahal.jpg",
+        "image_license_url":"https://creativecommons.org/licenses/by-sa/4.0/",
+        "image_kind":"destination"
+    },
+    "pachmarhi-mahotsav-2026":{
+        "image_url":"https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/Bee_Fall_%40Pachmarhi.jpg/960px-Bee_Fall_%40Pachmarhi.jpg",
+        "image_credit":"Bee Fall, Pachmarhi — BSSKrishnaS (resized)",
+        "image_source":"https://commons.wikimedia.org/wiki/File:Bee_Fall_%40Pachmarhi.jpg",
+        "image_license_url":"https://creativecommons.org/licenses/by-sa/4.0/",
+        "image_kind":"destination"
+    }
+}
+LOCAL_MEDIA=re.compile(r"^/api/v1/media/([a-f0-9]{32})$")
+
 class Festival(BaseModel):
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
     id:str=Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
@@ -59,8 +79,11 @@ class Festival(BaseModel):
     visit_tips:str=Field(default="",max_length=2000)
     image_url:str=Field(default="",max_length=800)
     image_credit:str=Field(default="",max_length=300)
+    image_kind:str=Field(default="event",pattern=r"^(event|destination)$")
+    image_source:str=Field(default="",max_length=800)
+    image_license_url:str=Field(default="",max_length=800)
     enabled:bool=True
-    @field_validator("source_url","image_url")
+    @field_validator("source_url","image_source","image_license_url")
     @classmethod
     def secure_source(cls,v):
         if not v:return ""
@@ -69,6 +92,11 @@ class Festival(BaseModel):
         if p.scheme!="https" or not p.hostname or p.username or p.password or any(c.isspace() or c in '<>"\'' for c in v):
             raise ValueError("Enter a valid HTTPS source")
         return v
+    @field_validator("image_url")
+    @classmethod
+    def valid_image(cls,v):
+        if LOCAL_MEDIA.fullmatch(v):return v
+        return cls.secure_source(v)
     @model_validator(mode="after")
     def valid_dates(self):
         if self.end_date<self.start_date:raise ValueError("End date must not precede start date")
@@ -94,7 +122,22 @@ def config(db):
         # Only backfill the original festival edition, never a repurposed record.
         if seed and all(e.get(k)==seed[k] for k in ("start_date","end_date","source_url")):
             for key,value in DETAILS[e["id"]].items():e.setdefault(key,value)
+            if "image_kind" not in e and not e.get("image_url"):
+                e.update(COVERS[e["id"]])
+        e.setdefault("image_kind","event")
+        e.setdefault("image_url","")
+        e.setdefault("image_credit","")
+        e.setdefault("image_source","")
+        e.setdefault("image_license_url","")
     return cfg
+
+def media_ids(db,public_only=False):
+    ids=set()
+    for event in config(db)["events"]:
+        if public_only and not event["enabled"]:continue
+        match=LOCAL_MEDIA.fullmatch(event.get("image_url") or "")
+        if match:ids.add(match.group(1))
+    return ids
 
 def public_path(event_id):
     return "/guides/events/"+quote(event_id,safe="")+"/"
@@ -119,7 +162,7 @@ def visible(cfg,day=None):
 def public_events(db):return visible(config(db))
 
 def install(app,P,db_dep,admin,throttle,admin_event):
-    from .api import SiteSetting
+    from .api import SiteSetting, Media, Account
     @app.get(P+"/admin/events")
     def get_events(u=Depends(admin),db=Depends(db_dep)):
         return config(db)
@@ -130,6 +173,13 @@ def install(app,P,db_dep,admin,throttle,admin_event):
         current=row.value if row else DEFAULTS
         if x.revision!=current["revision"]:raise HTTPException(409,"Events changed. Reload and try again.")
         data=x.model_dump(mode="json");data["revision"]+=1
+        for event in data["events"]:
+            match=LOCAL_MEDIA.fullmatch(event["image_url"])
+            if match:
+                media=db.get(Media,match.group(1))
+                owner=db.get(Account,media.owner_id) if media else None
+                if not owner or owner.role!="admin":
+                    raise HTTPException(422,"Event image unavailable. Upload an image in the event editor.")
         if row:row.value=data
         else:db.add(SiteSetting(key=KEY,value=data))
         admin_event(db,u,KEY,"update_events",str(len(data["events"]))+" events; section "+("enabled" if data["enabled"] else "disabled"))

@@ -1674,3 +1674,43 @@ def test_public_event_pages_seo_archive_and_admin_visibility(instance):
     assert a.put(P+"/admin/events",json=cfg).status_code==200
     assert a.get(mandu).status_code==404 and mandu not in a.get("/sitemap.xml").text
     assert a.get(pachmarhi).status_code==200
+
+
+def test_event_cover_upload_and_public_visibility(instance):
+    import json,re
+    app,a=instance;login_admin(a)
+    with client(app) as guest:
+        path="/guides/events/mandu-festival-2026/"
+        assert "Destination photo (not the festival itself)" in guest.get(path).text
+        cfg=a.get(P+"/admin/events").json()
+        assert cfg["events"][0]["image_kind"]=="destination"
+        buf=io.BytesIO();Image.new("RGB",(320,240),"green").save(buf,"JPEG")
+        uploaded=a.post(P+"/media",content=buf.getvalue(),headers={"Content-Type":"image/jfif"})
+        assert uploaded.status_code==201,uploaded.text
+        url=uploaded.json()["url"]
+        assert guest.get(url).status_code in (401,403,404)
+        cfg["events"][0].update(image_url=url,image_kind="event",image_credit="",image_source="",image_license_url="")
+        saved=a.put(P+"/admin/events",json=cfg)
+        assert saved.status_code==200,saved.text
+        cfg=saved.json()
+        assert guest.get(url).status_code==200
+        page=guest.get(path)
+        assert 'src="'+url+'"' in page.text
+        schema=json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',page.text,re.S).group(1))
+        assert schema["image"]==[ORIGIN+url]
+        assert url in guest.get("/guides/events/").text
+        cfg["enabled"]=False
+        saved=a.put(P+"/admin/events",json=cfg);assert saved.status_code==200,saved.text
+        cfg=saved.json()
+        assert guest.get(url).status_code==200
+        cfg["events"][0]["enabled"]=False
+        saved=a.put(P+"/admin/events",json=cfg);assert saved.status_code==200,saved.text
+        cfg=saved.json()
+        assert guest.get(url).status_code in (401,403,404)
+        assert guest.get(path).status_code==404
+        cfg["events"][0].update(enabled=True,image_url="/api/v1/media/"+"f"*32)
+        assert a.put(P+"/admin/events",json=cfg).status_code==422
+        cfg["events"][0].update(image_url="",image_kind="event")
+        saved=a.put(P+"/admin/events",json=cfg);assert saved.status_code==200,saved.text
+        assert a.get(P+"/admin/events").json()["events"][0]["image_url"]==""
+        assert guest.get(url).status_code in (401,403,404)

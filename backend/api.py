@@ -1387,6 +1387,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
             visible=db.scalar(select(Record.id).where(Record.kind=="businesses",Record.published.is_not(None),
                 or_(*[Record.published["mediaIds"][i].as_string()==id for i in range(BUSINESS_PHOTO_LIMIT)])).limit(1))
         if not visible:
+            visible=id in festivals.media_ids(db,public_only=True)
+        if not visible:
             u=actor(request,db)
             if u.role!="admin" and m.owner_id!=u.id: fail(404,"Image unavailable")
         return Response(m.content,media_type="image/jpeg")
@@ -1440,6 +1442,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         for r in db.scalars(select(Record).where((Record.owner_id!=u.id)|(Record.owner_id.is_(None)))):
             for d in (r.draft,r.published or {}):
                 used.update(record_media_ids(d))
+        used.update(festivals.media_ids(db))
         for m in db.scalars(select(Media).where(Media.owner_id==u.id)):
             if m.id not in used: db.delete(m)
         db.execute(update(Account).where(Account.referred_by==u.id).values(referred_by=None))
