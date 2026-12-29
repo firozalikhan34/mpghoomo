@@ -187,6 +187,41 @@ try{
  await page.locator(".v4-root").waitFor();
  assert.deepEqual({catalogs,auths},requestsBefore);
  await page.locator("[data-v4-visited]").click();await page.locator("[data-v4-visited][aria-pressed=true]").waitFor();
+ // My Journey: a separate guest verifies the true empty state, then saves and visits
+ // the existing fixture through the same public controls.
+ const journeyContext=await browser.newContext({viewport:{width:1365,height:900}});
+ const journeyPage=await journeyContext.newPage();
+ await journeyPage.goto(base+"/#saved");
+ await journeyPage.locator(".mpj-root").waitFor();
+ for(const name of ["heart","pin","map"])assert.equal(await journeyPage.locator('[data-journey-count="'+name+'"]').innerText(),"0");
+ assert.equal(await journeyPage.locator("[data-journey-empty]").count(),2);
+ for(const width of [1365,768,390,320]){
+  await journeyPage.setViewportSize({width,height:900});
+  const layout=await journeyPage.locator(".mpj-root").evaluate(root=>{const sections=[...root.querySelectorAll(".mpj-collection")].map(e=>e.getBoundingClientRect().toJSON());return {sections,scroll:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth};});
+  assert.ok(layout.scroll<=layout.viewport+2,"Journey horizontal overflow at "+width);
+  if(width>620)assert.ok(Math.abs(layout.sections[0].top-layout.sections[1].top)<2,"Empty collections align on desktop");
+  else assert.ok(layout.sections[1].top>=layout.sections[0].bottom-1,"Empty collections stack on mobile");
+  if(screenshots)await journeyPage.locator(".mpj-root").screenshot({path:screenshots+"/my-journey-empty-"+width+".png",animations:"disabled"});
+ }
+ await journeyPage.goto(base+"/#place/browser-place");
+ await journeyPage.locator(".v4-root").waitFor();
+ await journeyPage.locator(".v4-root [data-save]").first().click();
+ await journeyPage.locator(".v4-root [data-save][aria-pressed=true]").first().waitFor();
+ await journeyPage.locator("[data-v4-visited]").click();
+ await journeyPage.locator("[data-v4-visited][aria-pressed=true]").waitFor();
+ await journeyPage.goto(base+"/#saved");
+ await journeyPage.locator(".mpj-root").waitFor();
+ for(const name of ["heart","pin","map"])assert.equal(await journeyPage.locator('[data-journey-count="'+name+'"]').innerText(),"1");
+ assert.equal(await journeyPage.locator(".mpj-grid .d-card").count(),2);
+ await journeyPage.locator('.mpj-collection:has(#mpj-saved-title) [data-save]').click();
+ await journeyPage.locator('[data-journey-empty="saved"]').waitFor();
+ assert.equal(await journeyPage.locator('[data-journey-count="heart"]').innerText(),"0");
+ assert.equal(await journeyPage.locator('[data-journey-count="pin"]').innerText(),"1");
+ await journeyPage.reload();
+ await journeyPage.locator(".mpj-root").waitFor();
+ assert.equal(await journeyPage.locator('[data-journey-count="pin"]').innerText(),"1");
+ await journeyContext.close();
+
  await page.goto(base+"/admin/");await page.locator("#l-auth").waitFor();await page.locator('input[name="email"]').fill("admin@example.test");await page.locator('input[name="password"]').fill("Browser-test-password-123");await page.locator('#l-auth button[type="submit"]').click();
  await page.locator(".admin-shell").waitFor();
  await page.goto(base+"/admin/#events");
