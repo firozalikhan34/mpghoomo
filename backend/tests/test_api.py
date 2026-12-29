@@ -484,7 +484,7 @@ def test_district_catalog_release(instance):
     from sqlalchemy import select,func
     app,c=instance
     raw=validate_manifest(catalog())
-    assert len(raw["records"]["destinations"])==54
+    assert len(raw["records"]["destinations"])==74
     assert len(raw["records"]["attractions"])==89
     assert len(raw["records"]["knowledge"])==54
     with app.state.factory() as db:
@@ -496,10 +496,10 @@ def test_district_catalog_release(instance):
         publish_starter(db,actor,commit=True,show=lambda _:None)
         existing=dict(db.get(Record,"maheshwar").published)
         counts,_=import_catalog(db,actor,show=lambda _:None)
-        assert sum(counts.values())==197
+        assert sum(counts.values())==217
         assert db.get(Record,"makdai") is None
         counts,_=import_catalog(db,actor,commit=True,show=lambda _:None)
-        assert counts=={"destinations":54,"attractions":89,"knowledge":54}
+        assert counts=={"destinations":74,"attractions":89,"knowledge":54}
         assert db.get(Record,"maheshwar").published==existing
         assert db.get(Record,"makdai").published["coordinate_source"].startswith("https://")
         assert db.get(Record,"makdai-site-1").published_destination_id=="makdai"
@@ -507,7 +507,7 @@ def test_district_catalog_release(instance):
         assert import_catalog(db,actor,commit=True,show=lambda _:None)[0]=={}
     rows=c.get(P+"/catalog").json()["records"]
     destinations=[r for r in rows if r["kind"]=="destinations"]
-    assert len(destinations)==66 and {r["data"]["district"] for r in destinations}==set(raw["districts"])
+    assert len(destinations)==86 and {r["data"]["district"] for r in destinations}==set(raw["districts"])
     assert "Makdai" in c.get("/destinations/makdai/").text
     assert "Location reference" in c.get("/destinations/makdai/").text
     assert "/destinations/makdai/" in c.get("/sitemap.xml").text
@@ -516,7 +516,7 @@ def test_district_catalog_release(instance):
 def test_district_photo_license_and_identity():
     from backend.district_photos import license_info,match_candidate,manifest,SkipPhoto,optimize,file_info,allowed_media
     m=manifest()
-    assert len(m["places"])==54
+    assert len(m["places"])==74
     assert allowed_media("https://thumb.wikimedia.org/example.jpg")
     assert allowed_media("https://upload.wikimedia.org/example.jpg")
     assert not allowed_media("https://upload.wikimedia.org.example.com/example.jpg")

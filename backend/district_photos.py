@@ -58,7 +58,7 @@ def manifest():
     data=json.loads(Path(__file__).with_name("district_photos.json").read_text(encoding="utf-8"))
     catalog=json.loads(Path(__file__).with_name("district_catalog.json").read_text(encoding="utf-8"))
     assert {p["id"] for p in data["places"]}=={p["id"] for p in catalog["records"]["destinations"]}
-    assert len(data["places"])==54
+    assert len(data["places"])==len(catalog["records"]["destinations"])
     return data
 
 def match_candidate(title,md,terms):

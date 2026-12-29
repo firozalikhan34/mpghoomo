@@ -7,9 +7,9 @@ import {cities} from "../places.mjs";
 const raw=JSON.parse(readFileSync(new URL("../backend/district_catalog.json",import.meta.url),"utf8"));
 const starter=JSON.parse(readFileSync(new URL("../backend/starter.json",import.meta.url),"utf8"));
 const records=[...starter.records.destinations,...raw.records.destinations].map(({id,...data})=>({id,kind:"destinations",data}));
-test("54 additive entries cover all 55 districts with old catalog",()=>{
- assert.equal(raw.records.destinations.length,54);assert.equal(raw.records.attractions.length,89);assert.equal(raw.records.knowledge.length,54);
- assert.equal(new Set(records.map(r=>r.id)).size,66);assert.deepEqual([...new Set(records.map(r=>r.data.district))].sort(),[...raw.districts].sort());
+test("74 additive entries cover all 55 districts with old catalog",()=>{
+ assert.equal(raw.records.destinations.length,74);assert.equal(raw.records.attractions.length,89);assert.equal(raw.records.knowledge.length,54);
+ assert.equal(new Set(records.map(r=>r.id)).size,86);assert.deepEqual([...new Set(records.map(r=>r.data.district))].sort(),[...raw.districts].sort());
  for(const r of raw.records.destinations){assert.match(r.coordinate_source,/^https:\/\//);assert.ok(r.visit_tip&&r.description_hi&&r.description);assert.equal(r.image,undefined);}
 });
 test("Sirali ranks local Harda attractions before distant cities",()=>{

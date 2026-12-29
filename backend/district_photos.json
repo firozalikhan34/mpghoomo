@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-21-photos-v1",
+  "version": "2026-12-29-photos-v2",
   "places": [
     {
       "id": "makdai",
@@ -693,6 +693,126 @@
           "caption": "Interior of Rajwada"
         }
       ]
+    },
+    {
+      "id": "kanha-national-park",
+      "district": "Mandla",
+      "title": "Kanha National Park",
+      "files": []
+    },
+    {
+      "id": "satpura-national-park",
+      "district": "Narmadapuram",
+      "title": "Satpura National Park",
+      "files": []
+    },
+    {
+      "id": "madhai",
+      "district": "Narmadapuram",
+      "title": "Madhai",
+      "files": []
+    },
+    {
+      "id": "sailani-island",
+      "district": "Khandwa",
+      "title": "Sailani Island",
+      "files": []
+    },
+    {
+      "id": "bhojpur-temple",
+      "district": "Raisen",
+      "title": "Bhojpur – Bhojeshwar Temple",
+      "files": []
+    },
+    {
+      "id": "bagh-caves",
+      "district": "Dhar",
+      "title": "Bagh Caves",
+      "files": []
+    },
+    {
+      "id": "mukundpur-white-tiger-safari",
+      "district": "Maihar",
+      "title": "Mukundpur White Tiger Safari",
+      "files": []
+    },
+    {
+      "id": "bargi-dam",
+      "district": "Jabalpur",
+      "title": "Bargi Dam",
+      "files": []
+    },
+    {
+      "id": "keoti-waterfall",
+      "district": "Rewa",
+      "title": "Keoti Waterfall",
+      "files": []
+    },
+    {
+      "id": "chachai-waterfall",
+      "district": "Rewa",
+      "title": "Chachai Waterfall",
+      "files": []
+    },
+    {
+      "id": "bahuti-waterfall",
+      "district": "Mauganj",
+      "title": "Bahuti Waterfall",
+      "files": []
+    },
+    {
+      "id": "janapav-kuti",
+      "district": "Indore",
+      "title": "Janapav Kuti",
+      "files": []
+    },
+    {
+      "id": "ralamandal",
+      "district": "Indore",
+      "title": "Ralamandal Wildlife Sanctuary",
+      "files": []
+    },
+    {
+      "id": "raneh-falls",
+      "district": "Chhatarpur",
+      "title": "Raneh Falls",
+      "files": []
+    },
+    {
+      "id": "raisen-fort",
+      "district": "Raisen",
+      "title": "Raisen Fort",
+      "files": []
+    },
+    {
+      "id": "gyaraspur",
+      "district": "Vidisha",
+      "title": "Gyaraspur",
+      "files": []
+    },
+    {
+      "id": "govindgarh-palace",
+      "district": "Rewa",
+      "title": "Govindgarh Palace & Lake",
+      "files": []
+    },
+    {
+      "id": "parsili",
+      "district": "Sidhi",
+      "title": "Parsili",
+      "files": []
+    },
+    {
+      "id": "ratapani-tiger-reserve",
+      "district": "Raisen",
+      "title": "Ratapani Tiger Reserve",
+      "files": []
+    },
+    {
+      "id": "amargarh-waterfall",
+      "district": "Sehore",
+      "title": "Amargarh Waterfall",
+      "files": []
     }
   ]
 }
