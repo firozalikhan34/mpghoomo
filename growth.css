@@ -19,3 +19,6 @@
 
 /* Display the full poster on individual event pages. */
 .g9-event-photo{background:#e9e1d0;overflow:hidden}.g9-event-image .g9-event-photo img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;max-height:none}.g9-event-cover .g9-event-photo img{aspect-ratio:auto;width:100%;max-height:620px;object-fit:contain}.g9-event-image figcaption a{text-decoration:underline;color:inherit}.g9-event-art{display:grid;gap:12px;align-content:center;min-height:180px;padding:24px;background:radial-gradient(circle at 95% 0%,#c5a269 0 10%,transparent 11%),linear-gradient(135deg,#153e32,#315c49);color:#fff2d3}.g9-event-art strong{font:400 clamp(25px,3vw,38px)/1.15 Georgia,serif}.g9-event-art span{font-size:12px}.g9-event-card:only-child{max-width:540px}
+
+/* Central attribution register, not repeated on public image cards. */
+.g9-media-credit-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}.g9-media-credit{min-width:0;padding:16px;border:1px solid var(--g9-line);border-radius:8px;background:#fffaf0;overflow-wrap:anywhere}.g9-media-credit h3{font-size:20px;margin:6px 0}.g9-media-credit p{font-size:13px;line-height:1.5}.g9-media-credit a{text-decoration:underline}.mp-event-context{font-size:12px;color:#5b6c60}

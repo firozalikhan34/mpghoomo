@@ -1317,6 +1317,14 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def seo_guides(db:Session=Depends(db_dep)):
         body='<section class="g9-panel"><h1>MP travel guides</h1><p>Plan a trip through Madhya Pradesh by interest or starting city. Discover heritage sites, natural landscapes, pilgrimage destinations and lesser-known places. Each collection links to published destination information; confirm current access and travel conditions before leaving.</p><div class="g9-nearby">'+''.join(seo.link("/guides/"+k+"/",v) for k,v in categories.items())+seo.link("/guides/near-indore/","Near Indore")+seo.link("/guides/near-bhopal/","Near Bhopal")+'</div></section>'
         return seo.guide(origin,"/guides/","MP travel guides","Explore by interest.",body,settings=settings_data(db))
+    @app.api_route("/guides/media-credits/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
+    def seo_media_credits(db:Session=Depends(db_dep)):
+        rows=[]
+        for r in db.scalars(select(Record).where(Record.published.is_not(None),Record.kind!="ads").order_by(Record.kind,Record.id)):
+            data=dict(r.published)
+            if r.published_media_id:data["image"]=P+"/media/"+r.published_media_id
+            rows.append({"id":r.id,"kind":r.kind,"data":data})
+        return seo.media_credits(origin,rows,festivals.published(festivals.config(db)),settings=settings_data(db))
     @app.api_route("/guides/events/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_events(db:Session=Depends(db_dep)):
         return event_pages.directory(origin,festivals.published(festivals.config(db)),settings=settings_data(db))
@@ -1347,7 +1355,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     @app.api_route("/sitemap.xml",methods=["GET","HEAD"],include_in_schema=False)
     def sitemap(db:Session=Depends(db_dep)):
         paths=["/","/destinations/","/guides/"]+legal.paths()+["/guides/"+x+"/" for x in [*categories,"near-indore","near-bhopal"]]+["/destinations/"+r["id"]+"/" for r in published_destinations(db)]
-        paths+=festivals.event_paths(db)
+        paths+=festivals.event_paths(db)+["/guides/media-credits/"]
         return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join("<url><loc>"+seo.e(origin+p)+"</loc></url>" for p in paths)+"</urlset>",media_type="application/xml")
     @app.get(P+"/admin/audit")
     def audits(u:Account=Depends(admin),db:Session=Depends(db_dep)):

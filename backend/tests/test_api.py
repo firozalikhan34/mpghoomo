@@ -641,7 +641,14 @@ def test_full_place_entry_review_and_publication(instance):
         assert guest.get(cover["url"]).headers["content-type"]=="image/jpeg"
         assert guest.get(unused["url"]).status_code==404
         assert rid in guest.get("/sitemap.xml").text
-        assert "Community waterfall" in guest.get("/destinations/"+rid+"/").text
+        guide=guest.get("/destinations/"+rid+"/").text
+        assert "Community waterfall" in guide
+        assert "Local explorer" not in guide and '<figcaption>' not in guide
+        credits=guest.get("/guides/media-credits/")
+        assert credits.status_code==200 and "Local explorer" in credits.text
+        assert cover["url"] in credits.text and unused["url"] not in credits.text
+        assert "/guides/media-credits/" in guide
+        assert "/guides/media-credits/" in guest.get("/sitemap.xml").text
         assert traveler.get(P+"/suggestions").json()[0]["published_id"]==rid
         assert traveler.get(P+"/notifications").json()["unread"]>=1
         assert traveler.post(P+"/entries",json=payload).status_code==409
@@ -718,8 +725,27 @@ def test_guest_and_optional_traveler_entry(instance):
             assert db.get(PolicyAcceptance,data["user"]["id"]).version==legal.VERSION
         assert c.get(P+"/admin/metrics").json()["accounts"]==2
         guest.post(P+"/auth/logout")
-        assert guest.post(P+"/entries",json={**p2,"place":{**p2["place"],"title":"Duplicate account attempt"}}).status_code==409
+        # A pending place cannot be submitted twice through account fallback.
+        assert guest.post(P+"/entries",json=p2).status_code==409
+        # A different place must be accepted without authenticating the
+        # existing account, changing its password, or creating another user.
+        again={**p2,"password":"Different-password-123","place":{**p2["place"],"title":"Existing email guest discovery"}}
+        fallback=guest.post(P+"/entries",json=again)
+        assert fallback.status_code==201,fallback.text
+        receipt=fallback.json()
+        assert receipt["account_created"] is False and "user" not in receipt
         assert guest.get(P+"/auth/me").status_code==401
+        assert c.get(P+"/admin/entries/"+receipt["id"]).json()["guest"] is True
+        assert c.get(P+"/admin/metrics").json()["accounts"]==2
+        assert guest.post(P+"/entries",json=again).status_code==409
+        with app.state.factory() as db:
+            original=db.get(Account,data["user"]["id"])
+            assert PH.verify(PW,original.password) and not PH.verify(again["password"],original.password)
+        assert guest.post(P+"/auth/login",json={"email":p2["contact_email"],"password":PW}).status_code==200
+        assert [r["id"] for r in guest.get(P+"/suggestions").json()]==[data["id"]]
+        signed_payload={**again,"create_account":False,"password":"","policy_version":""}
+        assert guest.post(P+"/entries",json=signed_payload).status_code==409
+        guest.post(P+"/auth/logout")
         assert c.put(P+"/admin/entries/"+sid,json={"status":"rejected","note":"Test guest review"}).status_code==200
 
 def test_admin_business_review_independent_of_otp_policy(instance,monkeypatch):
@@ -1749,3 +1775,32 @@ def test_place_entry_without_coordinates_can_be_reviewed_and_published(instance)
         row=next(r for r in a.get(P+"/records").json() if r["id"]==rid)
         saved=a.put(P+"/records/"+rid,json={"version":row["version"],"data":{**row["data"],"latitude":"","longitude":""},"publish_now":True})
         assert saved.status_code==200,saved.text
+
+
+def test_entry_account_is_not_created_if_place_already_exists(instance):
+    from backend import legal
+    from sqlalchemy import select
+    app,a=instance;login_admin(a)
+    d=publish(a,dest(a,"Existing public waterfall"))
+    payload=entry_payload("Existing public waterfall")
+    payload["place"]["district"]="Indore"
+    payload.update(contact_email="new-duplicate-entry@example.test",create_account=True,password=PW,policy_version=legal.VERSION)
+    with client(app) as guest:
+        res=guest.post(P+"/entries",json=payload)
+        assert res.status_code==409,res.text
+        assert guest.get(P+"/auth/me").status_code==401
+    with app.state.factory() as db:
+        assert db.scalar(select(Account).where(Account.email==payload["contact_email"])) is None
+
+def test_media_credits_include_event_photos_without_inline_labels(instance):
+    app,a=instance
+    with client(app) as guest:
+        page=guest.get("/guides/events/mandu-festival-2026/")
+        assert page.status_code==200
+        assert "Destination photo (not the festival itself)" in page.text
+        assert '<figcaption>' not in page.text
+        credits=guest.get("/guides/media-credits/")
+        assert credits.status_code==200
+        assert "Mandu Festival 2026" in credits.text
+        assert "Pachmarhi Mahotsav 2026" in credits.text
+        assert "https://creativecommons.org/licenses/by-sa/4.0/" in credits.text

@@ -19,10 +19,10 @@ def image(event,hero=False):
     if not url:
         return '<div class="g9-event-art"><span>MPGHOOMO / EVENT GUIDE</span><strong>'+seo.e(event["title"])+'</strong><span>'+seo.e(dates(event))+'</span></div>'
     location=event.get("image_kind")=="destination"
-    caption="Destination photo (not the festival itself)" if location else "Event image"
-    credit=seo.safe_link(event.get("image_source"),event.get("image_credit") or "Image source") or seo.e(event.get("image_credit"))
-    licence=seo.safe_link(event.get("image_license_url"),"CC BY-SA 4.0" if event.get("image_license_url")=="https://creativecommons.org/licenses/by-sa/4.0/" else "Image licence")
-    return '<figure class="g9-event-image'+(' g9-event-cover' if hero else '')+'"><div class="g9-event-photo"><img '+('fetchpriority="high"' if hero else 'loading="lazy"')+' decoding="async" src="'+seo.e(url)+'" alt="'+seo.e((event.get("image_credit") or event["location"]) if location else event["title"])+'"></div><figcaption>'+caption+(' · '+credit if credit else '')+(' · '+licence if licence else '')+'</figcaption></figure>'
+    return '<figure class="g9-event-image'+(' g9-event-cover' if hero else '')+'"><div class="g9-event-photo"><img '+('fetchpriority="high"' if hero else 'loading="lazy"')+' decoding="async" src="'+seo.e(url)+'" alt="'+seo.e(event["location"] if location else event["title"])+'"></div></figure>'
+
+def photo_context(event):
+    return '<p class="g9-small">Destination photo (not the festival itself)</p>' if event.get("image_url") and event.get("image_kind")=="destination" else ""
 
 def status(event):
     return '<span class="g9-event-status g9-event-'+seo.e(event["status"])+'">'+STATUS[event["status"]]+'</span>'
@@ -30,7 +30,7 @@ def status(event):
 def cards(events):
     if not events:return '<p>No events in this category right now. Check back for new festival announcements.</p>'
     return '<div class="g9-event-grid">'+''.join(
-        '<article class="g9-event-card">'+image(e)+'<div class="g9-event-card-body">'+status(e)+'<p class="g9-event-dates">'+seo.e(dates(e))+'</p><h3>'+seo.link(festivals.public_path(e["id"]),e["title"])+'</h3><p class="g9-event-location">'+seo.e(e["location"])+'</p><p>'+seo.e(e["description"])+'</p><a class="g9-btn" href="'+seo.e(festivals.public_path(e["id"]))+'">View event details →</a></div></article>' for e in events)+'</div>'
+        '<article class="g9-event-card">'+image(e)+'<div class="g9-event-card-body">'+status(e)+'<p class="g9-event-dates">'+seo.e(dates(e))+'</p><h3>'+seo.link(festivals.public_path(e["id"]),e["title"])+'</h3><p class="g9-event-location">'+seo.e(e["location"])+'</p><p>'+seo.e(e["description"])+'</p>'+photo_context(e)+'<a class="g9-btn" href="'+seo.e(festivals.public_path(e["id"]))+'">View event details →</a></div></article>' for e in events)+'</div>'
 
 def directory(origin,events,settings=None):
     active=[e for e in events if e["status"]!="completed"]
@@ -43,7 +43,7 @@ def detail(origin,event,related,settings=None):
     e=event; path=festivals.public_path(e["id"])
     title=e["title"]+" – Dates, Schedule, Venue & Entry"
     description=(e["title"]+" in "+e["location"]+", "+dates(e)+". "+e["description"])[:270]
-    body='<nav class="g9-crumb" aria-label="Breadcrumb">'+seo.link("/","Home")+' / '+seo.link(DIRECTORY,"Events & festivals")+' / '+seo.e(e["title"])+'</nav><article class="g9-panel g9-event-detail"><div class="g9-event-intro"><p class="g9-label">MADHYA PRADESH / EVENTS &amp; FESTIVALS</p>'+status(e)+'<h1>'+seo.e(e["title"])+'</h1>'+('<p class="g9-event-hindi" lang="hi">'+seo.e(e["hindi_title"])+'</p>' if e.get("hindi_title") else "")+'<p class="g9-event-lead">'+seo.e(e["description"])+'</p></div>'+image(e,hero=True)
+    body='<nav class="g9-crumb" aria-label="Breadcrumb">'+seo.link("/","Home")+' / '+seo.link(DIRECTORY,"Events & festivals")+' / '+seo.e(e["title"])+'</nav><article class="g9-panel g9-event-detail"><div class="g9-event-intro"><p class="g9-label">MADHYA PRADESH / EVENTS &amp; FESTIVALS</p>'+status(e)+'<h1>'+seo.e(e["title"])+'</h1>'+('<p class="g9-event-hindi" lang="hi">'+seo.e(e["hindi_title"])+'</p>' if e.get("hindi_title") else "")+'<p class="g9-event-lead">'+seo.e(e["description"])+'</p>'+photo_context(e)+'</div>'+image(e,hero=True)
     if e["status"]=="completed":
         body+='<p class="g9-event-notice">This edition has ended. The details below are retained as an archive; they are not a new event announcement.</p>'
     body+='<dl class="g9-event-facts"><div><dt>Festival dates</dt><dd>'+seo.e(dates(e))+'</dd></div><div><dt>Venue / location</dt><dd>'+seo.e(e["location"])+'</dd></div><div><dt>Entry</dt><dd>'+seo.e(e.get("entry_info") or ("Free entry" if e.get("admission")=="free" else "Check with the organiser"))+'</dd></div></dl>'

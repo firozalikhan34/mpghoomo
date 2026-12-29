@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 from fastapi import Depends, Request, Response, HTTPException
 from pydantic import Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from sqlalchemy.exc import IntegrityError
 from PIL import Image, ImageOps, UnidentifiedImageError
 from .api import Input, Account, AccountState, Suggestion, SuggestionDetails, Record, Media, Audit, PolicyAcceptance, PH, EMAIL, COOKIE, GUEST_ENTRY_ID, GUEST_ENTRY_EMAIL, GUEST_ENTRY_ROLE, uid, now, fail, clean, https, notify, validate_data, record_media_ids
@@ -181,25 +181,37 @@ def install(app,P,db_dep,actor,admin,throttle,ip,admin_event,start_session,safe_
             state=db.get(AccountState,u.id)
             if state and state.suspended: fail(403,"Account suspended")
         elif x.create_account:
-            if db.scalar(select(Account.id).where(Account.email==email)):
-                fail(409,"Cannot create an account with these details. Sign in or uncheck account creation to submit as a guest.")
-            u=Account(id=uid(),email=email,password=PH.hash(x.password),name=contact_name,role="traveler",
-                      invite_code=secrets.token_hex(12),referred_by=None,created=now())
-            db.add(u)
-            try:
-                db.flush()
-                db.add(PolicyAcceptance(account_id=u.id,version=legal.VERSION,accepted_at=now()))
-            except IntegrityError:
-                db.rollback()
-                fail(409,"Cannot create an account with these details. Sign in or uncheck account creation.")
-            created_account=True
-        else:
+            # Registration is an optional convenience, not a prerequisite for
+            # submitting a place. Never authenticate or attach to an existing
+            # account just because the contributor entered its email address.
+            if not db.scalar(select(Account.id).where(Account.email==email)):
+                candidate=Account(id=uid(),email=email,password=PH.hash(x.password),name=contact_name,role="traveler",
+                                  invite_code=secrets.token_hex(12),referred_by=None,created=now())
+                try:
+                    # No uncommitted submission data exists yet; throttle
+                    # writes are already committed. Keep account, acceptance,
+                    # photos and entry in the same transaction on SQLite/MySQL.
+                    db.add(candidate);db.flush()
+                    db.add(PolicyAcceptance(account_id=candidate.id,version=legal.VERSION,accepted_at=now()))
+                    db.flush()
+                    u=candidate;created_account=True
+                except IntegrityError:
+                    db.rollback()
+                    # A simultaneous registration may have claimed the email.
+                    # Never update the old account or authenticate as its owner.
+                    if not db.scalar(select(Account.id).where(Account.email==email).with_for_update()):
+                        raise
+            # Existing account or a registration race: continue as a guest.
+        if u is None:
             u=guest_owner(db)
             db.scalar(select(Account).where(Account.id==u.id).with_for_update())
         if duplicate(db,d): fail(409,"A destination with this name already exists in the district. Search the catalog first")
-        pending_q=select(Suggestion).where(Suggestion.author_id==u.id,Suggestion.status=="review")
-        if u.role==GUEST_ENTRY_ROLE:
-            pending_q=pending_q.join(SuggestionDetails,SuggestionDetails.suggestion_id==Suggestion.id).where(SuggestionDetails.details["contact_email"].as_string()==email)
+        # Apply the same pending-entry guard in both guest and account modes.
+        # A fallback must not create a duplicate, nor can later sign-in bypass it.
+        matching_email=SuggestionDetails.details["contact_email"].as_string()==email
+        identity=matching_email if u.role==GUEST_ENTRY_ROLE else or_(Suggestion.author_id==u.id,matching_email)
+        pending_q=select(Suggestion).outerjoin(SuggestionDetails,SuggestionDetails.suggestion_id==Suggestion.id).where(
+            Suggestion.status=="review",identity)
         pending=list(db.scalars(pending_q.limit(5)))
         if any(r.district==d["district"] and normalized(r.title)==normalized(d["title"]) for r in pending):
             fail(409,"You already have this place awaiting review")

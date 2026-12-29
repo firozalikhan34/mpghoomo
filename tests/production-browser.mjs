@@ -41,6 +41,8 @@ try{
  for(const [day,key,label] of [["2026-12-22","winter","Winter Special"],["2027-05-15","summer","Summer Special"],["2027-08-15","monsoon","Monsoon Special"]]){
   await seasonal.clock.setFixedTime(new Date(day+"T12:00:00+05:30"));await seasonal.setViewportSize({width:1365,height:900});await seasonal.goto(base+"/");
   const shelf=seasonal.locator("#explore + #season-special");await shelf.waitFor();
+  assert.equal(await seasonal.locator(".d-card .d-credit,.mp-stage .d-credit").count(),0);
+  assert.equal(await seasonal.locator('.d-footer a[href="/guides/media-credits/"]').count(),1);
   assert.equal(await shelf.getAttribute("data-season"),key);assert.equal(await shelf.locator("h2").innerText(),label);
   const ids=await shelf.locator("[data-season-place]").evaluateAll(els=>els.map(e=>e.dataset.seasonPlace));
   assert.equal(new Set(ids).size,ids.length);assert.ok(ids.length>0&&ids.length<=4);

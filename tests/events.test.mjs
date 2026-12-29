@@ -18,6 +18,6 @@ test("homepage accepts uploaded event media and labels destination context",()=>
  assert.ok(renderEvents([{...event,image_url:local}]).includes('src="'+local+'"'));
  const contextual=renderEvents([{...event,image_url:"https://example.org/photo.jpg",image_kind:"destination",image_credit:"Photographer",image_source:"https://example.org/source",image_license_url:"https://creativecommons.org/licenses/by-sa/4.0/"}]);
  assert.ok(contextual.includes("Destination photo (not the festival itself)"));
- assert.ok(contextual.includes("CC BY-SA 4.0"));
+ assert.ok(!contextual.includes("CC BY-SA 4.0"));assert.ok(!contextual.includes("<figcaption>"));
  assert.ok(renderEvents([event]).includes("MPGHOOMO / EVENT GUIDE"));
 });
