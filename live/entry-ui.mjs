@@ -20,16 +20,16 @@ export function bindEntry(form){
  if(opt&&account){const sync=()=>{account.hidden=!opt.checked;account.disabled=!opt.checked;if(!opt.checked){form.elements.account_password.value="";form.elements.account_policy.checked=false;}};opt.addEventListener("change",sync);sync();}
  const location=form.querySelector("[data-entry-location]"),gps=form.querySelector("[data-entry-gps]");
  gps.onclick=()=>{
-  if(!navigator.geolocation){location.textContent="GPS unavailable. Enter coordinates manually.";return;}
+  if(!navigator.geolocation){location.textContent="GPS unavailable. Search on Google Maps or leave coordinates empty.";return;}
   gps.disabled=true;location.textContent="Getting the device location…";
   navigator.geolocation.getCurrentPosition(p=>{
    if(!form.isConnected)return;
    gps.disabled=false;
    const c=p.coords;
-   if(!Number.isFinite(c.accuracy)||c.accuracy>5000){location.textContent="Device location is too imprecise; enter the actual place coordinates.";return;}
+   if(!Number.isFinite(c.accuracy)||c.accuracy>5000||!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||c.latitude<21||c.latitude>27||c.longitude<74||c.longitude>83){location.textContent="Device location is too imprecise. Search on Google Maps or leave coordinates empty.";return;}
    form.elements.latitude.value=c.latitude.toFixed(6);form.elements.longitude.value=c.longitude.toFixed(6);
    form.elements.latitude.dispatchEvent(new Event("input"));location.textContent="GPS accuracy ~"+Math.round(c.accuracy)+" m. Check this is the place you explored, not your current home.";
-  },()=>{if(form.isConnected){gps.disabled=false;location.textContent="Location unavailable or denied. Enter the place coordinates manually.";}},
+  },()=>{if(form.isConnected){gps.disabled=false;location.textContent="Location unavailable or denied. Search on Google Maps or leave coordinates empty.";}},
   {enableHighAccuracy:true,timeout:15000,maximumAge:0});
  };
  form.elements.photos.onchange=()=>{

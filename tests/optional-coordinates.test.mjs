@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {placeFields,readPlace,mapLink,pinLink} from "../entry-form.mjs";
+import {googleDirections} from "../map-links.mjs";
+import {project} from "../catalog-state.mjs";
+import {rankNearby} from "../nearby.mjs";
+import {distanceKm} from "../places.mjs";
+import {parseDestinations,template} from "../admin/csv.mjs";
+const form=values=>({elements:Object.fromEntries(Object.entries(values).map(([k,value])=>[k,{value}]))});
+test("entry search uses place name, coordinates remain optional",()=>{
+ const el=form({title:"Tincha Fall",city:"Indore",district:"Indore",latitude:"",longitude:""});
+ const data=readPlace(el);
+ assert.equal(data.latitude,null);assert.equal(data.longitude,null);
+ const url=new URL(mapLink(el));assert.equal(url.hostname,"www.google.com");assert.match(url.searchParams.get("query"),/Tincha Fall.*Indore.*Madhya Pradesh/);
+ assert.equal(pinLink(el),"");
+ el.elements.latitude.value="22.5758";el.elements.longitude.value="75.9771";
+ assert.equal(readPlace(el).latitude,22.5758);assert.equal(new URL(pinLink(el)).searchParams.get("query"),"22.5758,75.9771");
+ el.elements.longitude.value="";assert.throws(()=>readPlace(el));
+ const html=placeFields();
+ assert.doesNotMatch(html,/openstreetmap/i);
+ assert.doesNotMatch(html,/name="(?:latitude|longitude)"[^>]*\brequired\b/);
+});
+test("published unpinned places stay discoverable without bogus distances",()=>{
+ const d={title:"Tincha Fall",hindi:"स्थान",district:"Indore",category:"Nature",description:"Example",latitude:null,longitude:null};
+ const {destinations}=project({records:[{id:"example",kind:"destinations",data:d}],settings:{}});
+ const p=destinations[0];assert.equal(p.lat,null);assert.equal(p.lon,null);
+ assert.equal(distanceKm(22.7,75.8,p),Infinity);assert.deepEqual(rankNearby([p],[22.7,75.8]),[]);
+ assert.match(new URL(googleDirections(p)).searchParams.get("destination"),/Tincha Fall.*Indore/);
+ const csv=parseDestinations(template+'Example,स्थान,Indore,Nature,,,Desc,,,true,false,,,,\n');
+ assert.equal(csv[0].latitude,null);assert.equal(csv[0].longitude,null);
+});

@@ -416,7 +416,7 @@ FIELDS["destinations"].update({"headline_hi","coordinate_source","coordinate_sco
 for _kind in ("destinations","gallery","attractions"):
     FIELDS[_kind].update({"photo_source","photo_license_url","photo_note","photo_title"})
 REQUIRED = {
-    "destinations": {"title", "hindi", "district", "category", "latitude", "longitude", "description"},
+    "destinations": {"title", "hindi", "district", "category", "description"},
     "attractions": {"title", "destinationId", "category"},
     "gallery": {"title", "destinationId", "credit", "license", "location"},
     "businesses": {"title", "district", "location", "category"},
@@ -446,9 +446,12 @@ def validate_data(kind, data, db, actor=None, publish=False, direct_editorial=Fa
             if not isinstance(v,list) or len(v)>BUSINESS_PHOTO_LIMIT or any(not isinstance(mid,str) or not re.fullmatch(r"[a-f0-9]{32}",mid) for mid in v) or len(set(v))!=len(v):
                 fail(422,"Choose up to six different business photographs")
         elif k in ("latitude", "longitude"):
-            try: v = float(v)
-            except (ValueError, TypeError): fail(422, "Invalid coordinates")
-            if not - (90 if k == "latitude" else 180) <= v <= (90 if k == "latitude" else 180): fail(422, "Invalid coordinates")
+            if v is None or (isinstance(v,str) and not v.strip()): v=None
+            else:
+                if isinstance(v,bool): fail(422,"Invalid coordinates")
+                try: v = float(v)
+                except (ValueError, TypeError): fail(422, "Invalid coordinates")
+                if not -(90 if k == "latitude" else 180) <= v <= (90 if k == "latitude" else 180): fail(422, "Invalid coordinates")
         elif k in ("featured", "hidden"):
             if not isinstance(v, bool): fail(422, "Boolean required")
         else:
@@ -457,6 +460,10 @@ def validate_data(kind, data, db, actor=None, publish=False, direct_editorial=Fa
             if k=="public_contact": v=normalize_public_mobile(v)
         out[k] = v
     if any(k not in out or out[k] == "" for k in REQUIRED[kind]): fail(422, "Complete required fields")
+    if kind=="destinations":
+        if (out.get("latitude") is None)!=(out.get("longitude") is None): fail(422,"Enter both coordinates or leave both empty")
+        # Normalize missing pins to null, never an invented 0,0 location.
+        out.setdefault("latitude",None);out.setdefault("longitude",None)
     if kind == "businesses":
         # A local catalogue picture must be one of this listing's own uploaded photos.
         for offer in out.get("offers",[]):
@@ -1329,7 +1336,10 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         from math import radians,sin,cos,asin,sqrt
         city,lat,lon=("Indore",22.7196,75.8577) if kind=="near-indore" else ("Bhopal",23.2599,77.4126)
         def distance(r):
-            x,y=float(r["data"]["latitude"]),float(r["data"]["longitude"])
+            data=r["data"]
+            if data.get("latitude") is None or data.get("longitude") is None:return float("inf")
+            try:x,y=float(data["latitude"]),float(data["longitude"])
+            except (ValueError,TypeError):return float("inf")
             a=sin(radians(x-lat)/2)**2+cos(radians(lat))*cos(radians(x))*sin(radians(y-lon)/2)**2
             return 6371*2*asin(sqrt(min(1,max(0,a))))
         nearby=sorted([r for r in rows if distance(r)<=100],key=distance)

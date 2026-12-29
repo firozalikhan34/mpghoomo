@@ -7,10 +7,11 @@ export function parseDestinations(text){
  if(quoted)throw Error("Unclosed CSV quote");row.push(field);if(row.some(x=>x.trim()))rows.push(row);
  if(rows.length<2||rows.length>101)throw Error("Use 1–100 destination rows");
  const keys=rows.shift().map(x=>x.trim().replace(/^\uFEFF/,""));
- const required=["title","hindi","district","category","latitude","longitude","description"],allowed=[...required,"headline","tags","featured","hidden","source","image","credit","license"];
+ const required=["title","hindi","district","category","description"],allowed=[...required,"latitude","longitude","headline","tags","featured","hidden","source","image","credit","license"];
  if(new Set(keys).size!==keys.length||required.some(x=>!keys.includes(x))||keys.some(x=>!allowed.includes(x)))throw Error("CSV headers must match the template");
  return rows.map((cells,i)=>{if(cells.length!==keys.length)throw Error("Row "+(i+2)+": wrong column count");const d=Object.fromEntries(keys.map((k,j)=>[k,cells[j].trim()]));for(const k of required)if(!d[k])throw Error("Row "+(i+2)+": missing "+k);
- for(const k of ["latitude","longitude"]){const n=Number(d[k]);if(!Number.isFinite(n)||Math.abs(n)>(k==="latitude"?90:180))throw Error("Row "+(i+2)+": invalid coordinates");d[k]=n;}
+ if(!!d.latitude!==!!d.longitude)throw Error("Row "+(i+2)+": enter both coordinates or leave both empty");
+ for(const k of ["latitude","longitude"]){if(!d[k]){d[k]=null;continue;}const n=Number(d[k]);if(!Number.isFinite(n)||Math.abs(n)>(k==="latitude"?90:180))throw Error("Row "+(i+2)+": invalid coordinates");d[k]=n;}
  for(const k of ["featured","hidden"]){if(k in d){if(!["true","false","1","0",""].includes(d[k].toLowerCase()))throw Error("Row "+(i+2)+": invalid boolean");d[k]=["true","1"].includes(d[k].toLowerCase());}}return d;});
 }
 export const template="title,hindi,district,category,latitude,longitude,description,headline,tags,featured,hidden,source,image,credit,license\n";

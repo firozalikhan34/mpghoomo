@@ -365,6 +365,15 @@ try{
  await form.locator('[name="district"]').selectOption("Harda");await form.locator('[name="category"]').selectOption("Nature");
  await form.locator("[data-entry-gps]").click();await form.locator("[data-entry-location]").filter({hasText:"GPS accuracy"}).waitFor();
  assert.equal(await form.locator('[name="latitude"]').inputValue(),"22.151560");
+ assert.match(await form.locator("[data-entry-map]").getAttribute("href"),/google\.com\/maps\/search/);
+ assert.ok(decodeURIComponent(await form.locator("[data-entry-map]").getAttribute("href")).includes("Browser community discovery"));
+ assert.equal(await form.locator('[name="latitude"]').getAttribute("required"),null);
+ assert.equal(await form.locator('[name="longitude"]').getAttribute("required"),null);
+ assert.ok(await form.locator("[data-entry-pin]").isVisible());
+ await form.locator("[data-entry-clear-pin]").click();
+ assert.equal(await form.locator('[name="latitude"]').inputValue(),"");
+ assert.equal(await form.locator('[name="longitude"]').inputValue(),"");
+ assert.ok(!await form.locator("[data-entry-pin]").isVisible());
  const photo=await cp.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=420;canvas.height=300;const ctx=canvas.getContext("2d");ctx.fillStyle="#335533";ctx.fillRect(0,0,420,300);return canvas.toDataURL("image/jpeg").split(",")[1];});
  await form.locator('[name="photos"]').setInputFiles({name:"test-place.jpg",mimeType:"image/jpeg",buffer:Buffer.from(photo,"base64")});await form.locator(".entry-thumbs img").waitFor();
  for(const k of ["firsthand","rights","privacy"])await form.locator('[name="'+k+'"]').check();
@@ -377,7 +386,7 @@ try{
  page.once("dialog",d=>d.accept());await page.locator('#entry-review button[value="published"]').click();
  await page.locator("#notice").filter({hasText:"Destination and photographs published"}).waitFor();
  await cp.reload();await cp.locator(".entry-status-card").filter({hasText:"Browser community discovery"}).locator("a").waitFor();
- const actual=await cp.request.get(base+"/api/v1/public/destinations/entry-"+sid);assert.equal(actual.status(),200);const publicData=(await actual.json()).data;assert.equal(publicData.city,"Sirali");assert.equal(publicData.credit,"Browser explorer");assert.ok(!JSON.stringify(publicData).includes("entry-browser@example.test"));
+ const actual=await cp.request.get(base+"/api/v1/public/destinations/entry-"+sid);assert.equal(actual.status(),200);const publicData=(await actual.json()).data;assert.equal(publicData.city,"Sirali");assert.equal(publicData.credit,"Browser explorer");assert.equal(publicData.latitude,null);assert.equal(publicData.longitude,null);assert.ok(!JSON.stringify(publicData).includes("entry-browser@example.test"));
  await cp.goto(base+"/#place/entry-"+sid);await cp.locator(".v4-root").waitFor();assert.match(await cp.locator(".v4-root").innerText(),/Browser community discovery/);
  await contributor.close();
 

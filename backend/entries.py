@@ -9,6 +9,7 @@ import secrets
 import unicodedata
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlencode
 from fastapi import Depends, Request, Response, HTTPException
 from pydantic import Field, ValidationError
 from sqlalchemy import select
@@ -33,8 +34,8 @@ class PlaceInput(Input):
     district: str=Field(max_length=100)
     category: str=Field(max_length=40)
     location: str=Field(min_length=3,max_length=300)
-    latitude: float
-    longitude: float
+    latitude: float | None=None
+    longitude: float | None=None
     description: str=Field(min_length=30,max_length=1500)
     visit_tip: str=Field(default="",max_length=800)
     source: str=Field(default="",max_length=800)
@@ -69,15 +70,19 @@ def place_data(x):
     if d["district"] not in DISTRICTS or d["category"] not in CATEGORIES:
         fail(422,"Select a Madhya Pradesh district and category")
     lat,lon=d["latitude"],d["longitude"]
-    if not math.isfinite(lat) or not math.isfinite(lon) or not (21<=lat<=27 and 74<=lon<=83):
-        fail(422,"Coordinates must be within the Madhya Pradesh region; check the map pin")
-    # Bounding rectangle is a coarse sanity check, not a district boundary test.
-    d["latitude"]=round(lat,6);d["longitude"]=round(lon,6)
+    if (lat is None)!=(lon is None):
+        fail(422,"Enter both coordinates or leave both empty")
+    if lat is not None:
+        if not math.isfinite(lat) or not math.isfinite(lon) or not (21<=lat<=27 and 74<=lon<=83):
+            fail(422,"Check the Madhya Pradesh coordinates, or leave both empty")
+        # Bounding rectangle is a coarse sanity check, not a district boundary test.
+        d["latitude"]=round(lat,6);d["longitude"]=round(lon,6)
     d["source"]=https(d["source"])
     return d
 def map_url(d):
-    lat,lon=d["latitude"],d["longitude"]
-    return f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}"
+    lat,lon=d.get("latitude"),d.get("longitude")
+    query=f"{lat},{lon}" if lat is not None and lon is not None else ", ".join(dict.fromkeys(v for v in (d.get("title") or d.get("location"),d.get("city"),d.get("district"),"Madhya Pradesh","India") if v))
+    return "https://www.google.com/maps/search/?"+urlencode({"api":1,"query":query})
 def normalized(s):
     s=unicodedata.normalize("NFKC",s).casefold()
     return " ".join("".join(c if c.isalnum() or unicodedata.category(c).startswith("M") else " " for c in s).split())
@@ -261,7 +266,7 @@ def install(app,P,db_dep,actor,admin,throttle,ip,admin_event,start_session,safe_
         dest=validate_data("destinations",{"title":d["title"],"hindi":d["hindi"] or d["title"],"district":d["district"],"city":d["city"],"location":d["location"],
             "category":d["category"],"latitude":d["latitude"],"longitude":d["longitude"],"description":d["description"],"headline":d["title"],
             "tags":", ".join([d["district"],d["city"],d["category"]])[:300],"featured":False,"hidden":d["category"]=="Hidden gems",
-            "source":d["source"],"coordinate_source":map_url(d),"coordinate_scope":"Contributor location; editorially reviewed, not a road route.",
+            "source":d["source"],"coordinate_source":map_url(d),"coordinate_scope":"Contributor coordinates; editorially reviewed, not a road route." if d["latitude"] is not None else "Place-name map search; exact coordinates not supplied.",
             "visit_tip":d["visit_tip"] or "Confirm public access and current conditions before travel.","mediaId":x.cover_id,"photo_title":d["title"],**common},db,u,True)
         def published_record(record_id,kind,data,media,parent=None):
             db.add(Record(id=record_id,kind=kind,owner_id=None,status="approved",version=4,draft=dict(data),published=dict(data),

@@ -1714,3 +1714,38 @@ def test_event_cover_upload_and_public_visibility(instance):
         saved=a.put(P+"/admin/events",json=cfg);assert saved.status_code==200,saved.text
         assert a.get(P+"/admin/events").json()["events"][0]["image_url"]==""
         assert guest.get(url).status_code in (401,403,404)
+
+
+def test_place_entry_without_coordinates_can_be_reviewed_and_published(instance):
+    from urllib.parse import urlsplit,parse_qs
+    from backend.entries import PlaceInput,place_data,map_url
+    from fastapi import HTTPException
+    app,a=instance;login_admin(a)
+    payload=entry_payload("Unmapped local waterfall")
+    payload["place"].pop("latitude");payload["place"].pop("longitude")
+    payload["place"]["source"]=""
+    d=place_data(PlaceInput(**payload["place"]))
+    assert d["latitude"] is None and d["longitude"] is None
+    assert urlsplit(map_url(d)).hostname=="www.google.com"
+    assert "Unmapped local waterfall" in parse_qs(urlsplit(map_url(d)).query)["query"][0]
+    with pytest.raises(HTTPException):place_data(PlaceInput(**{**d,"latitude":22.5}))
+    with client(app) as guest:
+        res=guest.post(P+"/entries",json=payload)
+        assert res.status_code==201,res.text
+        sid=res.json()["id"]
+        review=a.get(P+"/admin/entries/"+sid).json()
+        assert review["place"]["latitude"] is None and review["place"]["longitude"] is None
+        cover=review["photos"][0]["id"]
+        result=a.put(P+"/admin/entries/"+sid,json={"status":"published","note":"Reviewed actual location and photograph.","verified":True,"place":{**review["place"],"source":review["map_url"]},"photo_ids":[cover],"cover_id":cover})
+        assert result.status_code==200,result.text
+        rid=result.json()["destination_id"]
+        public=guest.get(P+"/public/destinations/"+rid).json()["data"]
+        assert public["latitude"] is None and public["longitude"] is None
+        assert "exact coordinates not supplied" in public["coordinate_scope"]
+        assert guest.get("/destinations/"+rid+"/").status_code==200
+        assert guest.get("/guides/near-indore/").status_code==200
+        assert rid not in guest.get("/guides/near-indore/").text
+        assert guest.get(P+"/catalog").status_code==200
+        row=next(r for r in a.get(P+"/records").json() if r["id"]==rid)
+        saved=a.put(P+"/records/"+rid,json={"version":row["version"],"data":{**row["data"],"latitude":"","longitude":""},"publish_now":True})
+        assert saved.status_code==200,saved.text
