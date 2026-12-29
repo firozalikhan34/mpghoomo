@@ -1636,3 +1636,41 @@ def test_admin_record_image_status_uses_public_revision_not_draft(instance):
     assert row(attraction["id"])["published_image"]=="https://example.org/cover.webp"
     archived=decision(a,attraction,"archive","Hidden")
     assert not archived["published"] and row(attraction["id"])["published_image"]==""
+
+
+def test_public_event_pages_seo_archive_and_admin_visibility(instance):
+    import json,re
+    app,a=instance
+    listing=a.get("/guides/events/")
+    assert listing.status_code==200 and "Madhya Pradesh" in listing.text
+    mandu="/guides/events/mandu-festival-2026/"
+    pachmarhi="/guides/events/pachmarhi-mahotsav-2026/"
+    assert mandu in listing.text and pachmarhi in listing.text
+    page=a.get(mandu)
+    assert page.status_code==200 and a.head(mandu).status_code==200
+    assert "Abhijeet Sawant" in page.text and "Surendra Sharma" in page.text
+    assert 'rel="canonical" href="'+ORIGIN+mandu+'"' in page.text
+    schema=json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',page.text,re.S).group(1))
+    assert schema["@type"]=="Event" and schema["startDate"]=="2026-12-29" and schema["endDate"]=="2027-01-01"
+    assert schema["isAccessibleForFree"] is True and schema["location"]["address"]["addressLocality"]=="Mandu"
+    assert "Official event information" in page.text
+    old=a.get(pachmarhi)
+    assert old.status_code==200 and "Nikita Gandhi" in old.text and "Day-wise programme" in old.text
+    assert mandu in a.get("/sitemap.xml").text and pachmarhi in a.get("/sitemap.xml").text
+    assert a.get("/guides/events/not-an-event/").status_code==404
+    login_admin(a)
+    cfg=a.get(P+"/admin/events").json()
+    cfg["enabled"]=False
+    cfg["events"][0]["details"]="Edited event information <script>alert(1)</script>"
+    cfg["events"][0]["image_url"]="https://example.org/mandu.jpg"
+    res=a.put(P+"/admin/events",json=cfg);assert res.status_code==200,res.text
+    cfg=res.json()
+    assert not a.get(P+"/catalog").json()["events"]
+    page=a.get(mandu)
+    assert page.status_code==200 and "Edited event information" in page.text
+    assert "<script>alert(1)</script>" not in page.text
+    assert 'property="og:image" content="https://example.org/mandu.jpg"' in page.text
+    cfg["events"][0]["enabled"]=False
+    assert a.put(P+"/admin/events",json=cfg).status_code==200
+    assert a.get(mandu).status_code==404 and mandu not in a.get("/sitemap.xml").text
+    assert a.get(pachmarhi).status_code==200

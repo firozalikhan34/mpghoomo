@@ -1,8 +1,8 @@
-"""Admin-managed homepage events. Defaults are official MP Tourism schedule entries."""
+"""Admin-managed events, homepage highlights and indexable public event archives."""
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from copy import deepcopy
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, quote
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
@@ -18,6 +18,29 @@ DEFAULTS={"revision":0,"enabled":True,"events":[
      "source_url":"https://www.mptourism.com/pachmarhi-mahotsav.htm","enabled":True}
 ]}
 
+# Enrich existing default records without overwriting editorial changes. The
+# published schedule was verified against the MP Tourism pages on 29 Dec 2026.
+DETAILS={
+    "mandu-festival-2026":{
+        "hindi_title":"मांडू उत्सव 2026",
+        "city":"Mandu",
+        "entry_info":"Free entry; open to the public.",
+        "admission":"free",
+        "details":"Plan a New Year visit to the historic hill town of Mandu in Dhar district. The four-day festival combines popular music, devotional songs, folk arts and Hindi poetry. Spend daylight hours exploring Mandu's heritage sites, then enjoy the cultural programme. The official announcement does not specify the exact stage address or performance start times; confirm those details before travelling.",
+        "schedule":"29 December 2026 — Bollywood concert: Abhijeet Sawant and his band.\n30 December 2026 — Devotional music with Shubham Dua, plus folk performances.\n31 December 2026 — Sufi and Hindi film music by Manrajveer and band.\n1 January 2027 — Hindi poetry and humour with Surendra Sharma and fellow poets.",
+        "visit_tips":"Allow extra travel time during the New Year holiday. Carry warm clothing for the evening and check local parking and access arrangements."
+    },
+    "pachmarhi-mahotsav-2026":{
+        "hindi_title":"पचमढ़ी महोत्सव 2026",
+        "city":"Pachmarhi",
+        "entry_info":"Admission and activity fees were not specified in the official programme.",
+        "admission":"unknown",
+        "details":"The December programme combined outdoor recreation in Pachmarhi with an evening stage programme, artisan stalls and a food carnival. This is the 2026 edition's published schedule for reference; it concluded on 28 December 2026. The next edition's dates have not been announced in this source.",
+        "schedule":"25 December 2026 — Forest walk from 8 am; devotional music, dance and DJ Xenial in the evening.\n26 December 2026 — Cricket from 9 am to 2 pm; acoustic music by Vedant and singer Nikita Gandhi later.\n27 December 2026 — Marathon from 6:30 am; evening concert featuring Sukriti and Prakriti Kakar.\n28 December 2026 — Yoga at 8 am, rangoli at 9 am, magic by AD Magician and a Sufi concert by Kehraas Band.\nDaily — Evening stage programme 6 pm–10:15 pm; carnival and food stalls from 3:30 pm.",
+        "visit_tips":"Pachmarhi is a hill station. For a future visit, check current forest access, transport and permitted activities independently of this past event."
+    }
+}
+
 class Festival(BaseModel):
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
     id:str=Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
@@ -26,11 +49,21 @@ class Festival(BaseModel):
     start_date:date
     end_date:date
     description:str=Field(min_length=1,max_length=1200)
-    source_url:str=Field(min_length=8,max_length=800)
+    source_url:str=Field(default="",max_length=800)
+    hindi_title:str=Field(default="",max_length=160)
+    city:str=Field(default="",max_length=160)
+    details:str=Field(default="",max_length=6000)
+    schedule:str=Field(default="",max_length=6000)
+    entry_info:str=Field(default="",max_length=500)
+    admission:str=Field(default="unknown",pattern=r"^(unknown|free|paid)$")
+    visit_tips:str=Field(default="",max_length=2000)
+    image_url:str=Field(default="",max_length=800)
+    image_credit:str=Field(default="",max_length=300)
     enabled:bool=True
-    @field_validator("source_url")
+    @field_validator("source_url","image_url")
     @classmethod
     def secure_source(cls,v):
+        if not v:return ""
         try:p=urlsplit(v)
         except ValueError:raise ValueError("Enter a valid HTTPS source")
         if p.scheme!="https" or not p.hostname or p.username or p.password or any(c.isspace() or c in '<>"\'' for c in v):
@@ -54,14 +87,34 @@ class Settings(BaseModel):
 def config(db):
     from .api import SiteSetting
     row=db.get(SiteSetting,KEY)
-    return deepcopy(row.value if row else DEFAULTS)
+    cfg=deepcopy(row.value if row else DEFAULTS)
+    seeds={e["id"]:e for e in DEFAULTS["events"]}
+    for e in cfg["events"]:
+        seed=seeds.get(e["id"])
+        # Only backfill the original festival edition, never a repurposed record.
+        if seed and all(e.get(k)==seed[k] for k in ("start_date","end_date","source_url")):
+            for key,value in DETAILS[e["id"]].items():e.setdefault(key,value)
+    return cfg
+
+def public_path(event_id):
+    return "/guides/events/"+quote(event_id,safe="")+"/"
+
+def published(cfg,day=None):
+    day=str(day or datetime.now(ZoneInfo("Asia/Kolkata")).date())
+    events=[{**e,"status":"completed" if e["end_date"]<day else "ongoing" if e["start_date"]<=day else "upcoming"}
+            for e in cfg["events"] if e["enabled"]]
+    active=sorted((e for e in events if e["status"]!="completed"),key=lambda e:(e["start_date"],e["id"]))
+    past=sorted((e for e in events if e["status"]=="completed"),key=lambda e:(e["end_date"],e["id"]),reverse=True)
+    return active+past
+
+def event_paths(db):
+    return ["/guides/events/"]+[public_path(e["id"]) for e in published(config(db))]
 
 def visible(cfg,day=None):
     day=str(day or datetime.now(ZoneInfo("Asia/Kolkata")).date())
     if not cfg["enabled"]:return []
-    return [{**e,"status":"ongoing" if e["start_date"]<=day else "upcoming"}
-            for e in sorted(cfg["events"],key=lambda e:(e["start_date"],e["id"]))
-            if e["enabled"] and e["end_date"]>=day]
+    # The master switch is for homepage placement only, not public archives.
+    return [e for e in published(cfg,day) if e["status"]!="completed"]
 
 def public_events(db):return visible(config(db))
 

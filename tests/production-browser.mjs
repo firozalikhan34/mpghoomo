@@ -92,6 +92,17 @@ try{
   if(screenshots)await seasonal.locator(".mp-hero").screenshot({path:screenshots+"/hero-layout-"+width+".png",animations:"disabled"});
  }
  assert.deepEqual(seasonalErrors,[]);await seasonal.close();
+ // Server-rendered event pages remain accessible without the explorer or JavaScript.
+ const eventVisitor=await browser.newContext({javaScriptEnabled:false});
+ const eventPage=await eventVisitor.newPage();
+ await eventPage.goto(base+"/guides/events/");
+ await eventPage.getByRole("heading",{name:"Events & Festivals in Madhya Pradesh"}).waitFor();
+ await eventPage.locator('a[href="/guides/events/mandu-festival-2026/"]').first().click();
+ await eventPage.getByRole("heading",{name:"Mandu Festival 2026",exact:true}).waitFor();
+ await eventPage.getByRole("heading",{name:"Day-wise programme & schedule"}).waitFor();
+ assert.match(await eventPage.locator("main").innerText(),/Abhijeet Sawant/);
+ assert.equal(await eventPage.locator('link[rel="canonical"]').getAttribute("href"),base+"/guides/events/mandu-festival-2026/");
+ await eventVisitor.close();
  // Verify pageview collection before the remaining browser smoke assertions.
  const traffic=await browser.newContext({userAgent:"Mozilla/5.0 Chrome/140.0 Safari/537.36"});
  const visit=await traffic.newPage();
