@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from collections import Counter
+import unicodedata
 from sqlalchemy import select
 from .api import Account, AccountState, Audit, Record, validate_data, now, uid
 
@@ -26,6 +27,26 @@ def validate_manifest(raw):
             elif row.get("destinationId") not in parents: raise ValueError("Invalid parent: "+id)
     return raw
 
+def _name_key(value):
+    # Preserve Hindi vowel signs and other Unicode marks while ignoring punctuation and spacing.
+    text=unicodedata.normalize("NFKC",str(value or "")).casefold()
+    return "".join(c for c in text if unicodedata.category(c)[0] in {"L","M","N"})
+
+def _names(data):
+    return {_name_key(data.get(k)) for k in ("title","hindi","title_hi")} - {""}
+
+def find_duplicate(db,row):
+    # New additive entries can declare known alternative spellings. Check both revisions,
+    # including unpublished/admin-created records. Never overwrite or merge a match.
+    if not row.get("duplicate_aliases"): return None
+    names=_names(row)|{_name_key(a) for a in row["duplicate_aliases"]}
+    district=_name_key(row["district"])
+    for record in db.scalars(select(Record).where(Record.kind=="destinations")):
+        for data in (record.draft,record.published):
+            if data and _name_key(data.get("district"))==district and names & _names(data):
+                return record
+    return None
+
 def import_catalog(db,actor,*,commit=False,show=print):
     state=db.get(AccountState,actor.id) if actor else None
     if not actor or actor.role!="admin" or (state and state.suspended): raise ValueError("Active administrator required")
@@ -38,6 +59,10 @@ def import_catalog(db,actor,*,commit=False,show=print):
                 if db.get(Record,id):
                     skipped[kind]+=1
                     continue
+                if kind=="destinations":
+                    duplicate=find_duplicate(db,row)
+                    if duplicate:
+                        skipped[kind]+=1;show("SKIP matching destination: "+id+" | "+duplicate.id);continue
                 if kind!="destinations":
                     parent=db.get(Record,row["destinationId"])
                     if not parent or parent.kind!="destinations" or parent.published is None:
@@ -46,7 +71,7 @@ def import_catalog(db,actor,*,commit=False,show=print):
                     original=next(x for x in raw["records"]["destinations"] if x["id"]==row["destinationId"])
                     if parent.owner_id is not None or parent.published.get("district")!=original["district"]:
                         skipped[kind]+=1;show("SKIP: existing parent differs for "+id);continue
-                data=validate_data(kind,{k:v for k,v in row.items() if k!="id"},db,actor,True)
+                data=validate_data(kind,{k:v for k,v in row.items() if k not in {"id","duplicate_aliases"}},db,actor,True)
                 note="District catalog "+raw["version"]+"; source-linked editorial entry; operator approved this import."
                 rec=Record(id=id,kind=kind,owner_id=None,status="approved",version=4,draft=data,published=dict(data),
                            published_destination_id=data.get("destinationId") or None,published_media_id=None,updated=now(),review_note=note)
