@@ -22,8 +22,16 @@ def validate_manifest(raw):
             seen.add(id)
             if not row.get("source","").startswith("https://"): raise ValueError("Missing source: "+id)
             if kind=="destinations":
-                if row["district"] not in raw["districts"] or not 21<=float(row["latitude"])<=27 or not 74<=float(row["longitude"])<=83 or not row.get("coordinate_source","").startswith("https://"):
+                if row["district"] not in raw["districts"]:
+                    raise ValueError("Invalid district: "+id)
+                lat,lon=row.get("latitude"),row.get("longitude")
+                if lat is None and lon is None:
+                    if not row.get("coordinate_scope"):
+                        raise ValueError("Missing explanation for unverified map pin: "+id)
+                elif lat is None or lon is None or not 21<=float(lat)<=27 or not 74<=float(lon)<=83 or not row.get("coordinate_source","").startswith("https://"):
                     raise ValueError("Invalid district/coordinate source: "+id)
+                if any(d not in raw["districts"] for d in row.get("duplicate_districts",[])):
+                    raise ValueError("Unknown duplicate-check district: "+id)
             elif row.get("destinationId") not in parents: raise ValueError("Invalid parent: "+id)
     return raw
 
@@ -40,10 +48,10 @@ def find_duplicate(db,row):
     # including unpublished/admin-created records. Never overwrite or merge a match.
     if not row.get("duplicate_aliases"): return None
     names=_names(row)|{_name_key(a) for a in row["duplicate_aliases"]}
-    district=_name_key(row["district"])
+    districts={_name_key(d) for d in [row["district"],*row.get("duplicate_districts",[])]}
     for record in db.scalars(select(Record).where(Record.kind=="destinations")):
         for data in (record.draft,record.published):
-            if data and _name_key(data.get("district"))==district and names & _names(data):
+            if data and _name_key(data.get("district")) in districts and names & _names(data):
                 return record
     return None
 
@@ -71,7 +79,17 @@ def import_catalog(db,actor,*,commit=False,show=print):
                     original=next(x for x in raw["records"]["destinations"] if x["id"]==row["destinationId"])
                     if parent.owner_id is not None or parent.published.get("district")!=original["district"]:
                         skipped[kind]+=1;show("SKIP: existing parent differs for "+id);continue
-                data=validate_data(kind,{k:v for k,v in row.items() if k not in {"id","duplicate_aliases"}},db,actor,True)
+                held=kind=="destinations" and row.get("review_only",False)
+                data=validate_data(kind,{k:v for k,v in row.items() if k not in {"id","duplicate_aliases","duplicate_districts","review_only"}},db,actor,not held)
+                if held:
+                    note="Editorial hold: verify place identity, current visitor access and coordinates before publishing."
+                    rec=Record(id=id,kind=kind,owner_id=None,status="draft",version=1,draft=data,published=None,
+                               published_destination_id=None,published_media_id=None,updated=now(),review_note=note)
+                    db.add(rec);db.flush()
+                    db.add(Audit(id=uid(),actor_id=actor.id,record_id=id,action="import",version=1,at=now(),note=note))
+                    counts["destinations_review_drafts"]+=1
+                    show(("DRAFT " if commit else "REVIEW ONLY ")+data["district"]+" | "+data["title"])
+                    continue
                 note="District catalog "+raw["version"]+"; source-linked editorial entry; operator approved this import."
                 rec=Record(id=id,kind=kind,owner_id=None,status="approved",version=4,draft=data,published=dict(data),
                            published_destination_id=data.get("destinationId") or None,published_media_id=None,updated=now(),review_note=note)
@@ -90,7 +108,7 @@ def run(db):
     email=input("Administrator email: ").strip().lower()
     actor=db.scalar(select(Account).where(Account.email==email,Account.role=="admin"))
     if not actor: raise SystemExit("Administrator not found")
-    print("This is an additive source-linked release. No photos are imported. Existing records and user data will not be changed.")
+    print("This is an additive source-linked release. No photos are imported. Entries marked REVIEW ONLY will remain unpublished drafts. Existing records and user data will not be changed.")
     counts,skipped=import_catalog(db,actor)
     print("Eligible:",json.dumps(counts),"Skipped:",json.dumps(skipped),"Total:",sum(counts.values()))
     if not counts:return
