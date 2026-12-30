@@ -484,9 +484,9 @@ def test_district_catalog_release(instance):
     from sqlalchemy import select,func
     app,c=instance
     raw=validate_manifest(catalog())
-    assert len(raw["records"]["destinations"])==74
-    assert len(raw["records"]["attractions"])==89
-    assert len(raw["records"]["knowledge"])==54
+    assert len(raw["records"]["destinations"])==118
+    assert len(raw["records"]["attractions"])==144
+    assert len(raw["records"]["knowledge"])==90
     with app.state.factory() as db:
         actor=db.scalar(select(Account).where(Account.role=="admin"))
         for kind,rows in source_rows().items():
@@ -496,10 +496,13 @@ def test_district_catalog_release(instance):
         publish_starter(db,actor,commit=True,show=lambda _:None)
         existing=dict(db.get(Record,"maheshwar").published)
         counts,_=import_catalog(db,actor,show=lambda _:None)
-        assert sum(counts.values())==217
+        assert sum(counts.values())==352
         assert db.get(Record,"makdai") is None
         counts,_=import_catalog(db,actor,commit=True,show=lambda _:None)
-        assert counts=={"destinations":74,"attractions":89,"knowledge":54}
+        assert counts=={"destinations":110,"attractions":144,"knowledge":90,"destinations_review_drafts":8}
+        assert db.get(Record,"choral-waterfall").published is None
+        assert db.get(Record,"choral-waterfall").status=="draft"
+        assert db.get(Record,"mohadi-waterfall").published["latitude"] is None
         assert db.get(Record,"maheshwar").published==existing
         assert db.get(Record,"makdai").published["coordinate_source"].startswith("https://")
         assert db.get(Record,"makdai-site-1").published_destination_id=="makdai"
@@ -507,20 +510,24 @@ def test_district_catalog_release(instance):
         assert import_catalog(db,actor,commit=True,show=lambda _:None)[0]=={}
     rows=c.get(P+"/catalog").json()["records"]
     destinations=[r for r in rows if r["kind"]=="destinations"]
-    assert len(destinations)==86 and {r["data"]["district"] for r in destinations}==set(raw["districts"])
+    assert len(destinations)==122 and {r["data"]["district"] for r in destinations}==set(raw["districts"])
     assert "Makdai" in c.get("/destinations/makdai/").text
     assert "Location reference" in c.get("/destinations/makdai/").text
     assert "/destinations/makdai/" in c.get("/sitemap.xml").text
+    assert "/destinations/choral-waterfall/" not in c.get("/sitemap.xml").text
+    assert c.get("/destinations/choral-waterfall/").status_code==404
+    page=c.get("/destinations/kheoni-wildlife-sanctuary/").text
+    assert "jungle safari near Indore" in page and "खिवनी" in page and "More places to visit near Indore" in page
 
 
 def test_district_photo_license_and_identity():
     from backend.district_photos import license_info,match_candidate,manifest,SkipPhoto,optimize,file_info,allowed_media
     m=manifest()
-    assert len(m["places"])==74
+    assert len(m["places"])==118
     assert allowed_media("https://thumb.wikimedia.org/example.jpg")
     assert allowed_media("https://upload.wikimedia.org/example.jpg")
     assert not allowed_media("https://upload.wikimedia.org.example.com/example.jpg")
-    assert sum(bool(p["files"]) for p in m["places"])==42
+    assert sum(bool(p["files"]) for p in m["places"])==51
     md={"LicenseShortName":{"value":"CC BY-SA 4.0"},"LicenseUrl":{"value":"https://creativecommons.org/licenses/by-sa/4.0"},"Artist":{"value":"<a href='https://commons.wikimedia.org/wiki/User:Photographer'>Photographer</a>"},"ImageDescription":{"value":"The Gupteshwar Shiva temple at Charuwa, Harda."}}
     assert license_info(md)==("Photographer","CC BY-SA 4.0","https://creativecommons.org/licenses/by-sa/4.0/")
     assert match_candidate("File:Charuwa temple.jpg",md,["gupteshwar","charuwa|charua"])
