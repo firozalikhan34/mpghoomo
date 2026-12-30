@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-30-indore-photos-v3",
+  "version": "2026-12-30-indore-weekend-photos-v4",
   "places": [
     {
       "id": "makdai",
@@ -1054,6 +1054,381 @@
           "caption": "Chappan Dukan (56 Dukan), Indore"
         }
       ]
+    },
+    {
+      "id": "bamniya-kund",
+      "district": "Indore",
+      "title": "Bamniya Kund Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"bamniya\" OR \"bamaniya\") (\"kund\" OR \"waterfall\") (\"indore\" OR \"mhow\" OR \"melendi\")",
+        "terms": [
+          "bamniya|bamaniya",
+          "kund|waterfall",
+          "indore|mhow|melendi"
+        ],
+        "caption": "Bamniya Kund Waterfall, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "mehendi-kund",
+      "district": "Indore",
+      "title": "Mehendi Kund Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"mehendi\" OR \"mehandi\" OR \"mehndi\" OR \"mendhi\") (\"kund\" OR \"waterfall\") (\"indore\" OR \"mhow\")",
+        "terms": [
+          "mehendi|mehandi|mehndi|mendhi",
+          "kund|waterfall",
+          "indore|mhow"
+        ],
+        "caption": "Mehendi Kund Waterfall, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "mohadi-waterfall",
+      "district": "Indore",
+      "title": "Mohadi Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"mohadi\") (\"fall\" OR \"waterfall\") (\"indore\")",
+        "terms": [
+          "mohadi",
+          "fall|waterfall",
+          "indore"
+        ],
+        "caption": "Mohadi Waterfall, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "sheetla-mata-waterfall",
+      "district": "Indore",
+      "title": "Sheetla Mata Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"sheetla\" OR \"sitla\" OR \"sitala\" OR \"sheetala\") (\"fall\" OR \"waterfall\") (\"manpur\" OR \"indore\")",
+        "terms": [
+          "sheetla|sitla|sitala|sheetala",
+          "fall|waterfall",
+          "manpur|indore"
+        ],
+        "caption": "Sheetla Mata Waterfall, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "chidiya-bhadak-waterfall",
+      "district": "Indore",
+      "title": "Chidiya Bhadak Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"chidiya\" OR \"chidia\") (\"bhadak\") (\"choral\" OR \"indore\" OR \"barwaha\")",
+        "terms": [
+          "chidiya|chidia",
+          "bhadak",
+          "choral|indore|barwaha"
+        ],
+        "caption": "Chidiya Bhadak Waterfall, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "jogi-bhadak-waterfall",
+      "district": "Indore",
+      "title": "Jogi Bhadak Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"jogi\" OR \"gogi\") (\"bhadak\") (\"dhal\" OR \"manpur\" OR \"indore\" OR \"dhar\")",
+        "terms": [
+          "jogi|gogi",
+          "bhadak",
+          "dhal|manpur|indore|dhar"
+        ],
+        "caption": "Jogi Bhadak Waterfall, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "gidiya-khoh-waterfall",
+      "district": "Dewas",
+      "title": "Gidiya Khoh Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"gidiya\" OR \"gidya\") (\"kho\" OR \"khoh\") (\"dewas\" OR \"indore\")",
+        "terms": [
+          "gidiya|gidya",
+          "kho|khoh",
+          "dewas|indore"
+        ],
+        "caption": "Gidiya Khoh Waterfall, Dewas, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "jamanya-kund",
+      "district": "Indore",
+      "title": "Jamanya Kund",
+      "files": [],
+      "search": {
+        "query": "(\"jamanya\" OR \"jamaniya\") (\"kund\") (\"indore\" OR \"mhow\")",
+        "terms": [
+          "jamanya|jamaniya",
+          "kund",
+          "indore|mhow"
+        ],
+        "caption": "Jamanya Kund, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "lohiya-kund",
+      "district": "Indore",
+      "title": "Lohiya Kund",
+      "files": [],
+      "search": {
+        "query": "(\"lohiya\" OR \"lohia\" OR \"lodhiya\") (\"kund\") (\"indore\" OR \"mhow\")",
+        "terms": [
+          "lohiya|lohia|lodhiya",
+          "kund",
+          "indore|mhow"
+        ],
+        "caption": "Lohiya Kund, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "ratbi-waterfall",
+      "district": "Indore",
+      "title": "Ratbi Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"ratbi\") (\"fall\" OR \"waterfall\") (\"indore\" OR \"choral\" OR \"barwaha\")",
+        "terms": [
+          "ratbi",
+          "fall|waterfall",
+          "indore|choral|barwaha"
+        ],
+        "caption": "Ratbi Waterfall, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "choral-waterfall",
+      "district": "Indore",
+      "title": "Choral Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"choral\") (\"waterfall\" OR \"falls\") (\"indore\" OR \"mhow\")",
+        "terms": [
+          "choral",
+          "waterfall|falls",
+          "indore|mhow"
+        ],
+        "caption": "Choral Waterfall, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "jam-gate",
+      "district": "Khargone",
+      "title": "Jam Gate",
+      "files": [],
+      "search": {
+        "query": "(\"jam\") (\"gate\" OR \"darwaza\" OR \"darwaja\") (\"mhow\" OR \"maheshwar\" OR \"indore\" OR \"khargone\")",
+        "terms": [
+          "jam",
+          "gate|darwaza|darwaja",
+          "mhow|maheshwar|indore|khargone"
+        ],
+        "caption": "Jam Gate, Khargone, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "kajligarh-fort",
+      "district": "Indore",
+      "title": "Kajligarh Fort",
+      "files": [],
+      "search": {
+        "query": "(\"kajligarh\" OR \"kajligad\" OR \"kajaligarh\") (\"fort\" OR \"kila\") (\"indore\" OR \"simrol\" OR \"mhow\")",
+        "terms": [
+          "kajligarh|kajligad|kajaligarh",
+          "fort|kila",
+          "indore|simrol|mhow"
+        ],
+        "caption": "Kajligarh Fort, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "yashwant-sagar",
+      "district": "Indore",
+      "title": "Yashwant Sagar Wetland",
+      "files": [],
+      "search": {
+        "query": "(\"yashwant\" OR \"yeshwant\") (\"sagar\") (\"indore\" OR \"hatod\")",
+        "terms": [
+          "yashwant|yeshwant",
+          "sagar",
+          "indore|hatod"
+        ],
+        "caption": "Yashwant Sagar Wetland, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "depalpur-lake",
+      "district": "Indore",
+      "title": "Depalpur Lake",
+      "files": [],
+      "search": {
+        "query": "(\"depalpur\") (\"lake\" OR \"tank\" OR \"talab\" OR \"reservoir\") (\"indore\" OR \"depalpur\")",
+        "terms": [
+          "depalpur",
+          "lake|tank|talab|reservoir",
+          "indore|depalpur"
+        ],
+        "caption": "Depalpur Lake, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "nakheri-dam",
+      "district": "Indore",
+      "title": "Nakheri Dam",
+      "files": [],
+      "search": {
+        "query": "(\"nakheri\" OR \"nakhri\") (\"dam\" OR \"reservoir\") (\"mhow\" OR \"indore\")",
+        "terms": [
+          "nakheri|nakhri",
+          "dam|reservoir",
+          "mhow|indore"
+        ],
+        "caption": "Nakheri Dam, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "meghdoot-garden",
+      "district": "Indore",
+      "title": "Meghdoot Garden",
+      "files": [],
+      "search": {
+        "query": "(\"meghdoot\" OR \"meghdut\") (\"garden\" OR \"upvan\" OR \"park\") (\"indore\")",
+        "terms": [
+          "meghdoot|meghdut",
+          "garden|upvan|park",
+          "indore"
+        ],
+        "caption": "Meghdoot Garden, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "mandu-echo-point",
+      "district": "Dhar",
+      "title": "Mandu Echo Point",
+      "files": [],
+      "search": {
+        "query": "(\"mandu\" OR \"mandav\") (\"echo\") (\"point\" OR \"acoustic\")",
+        "terms": [
+          "mandu|mandav",
+          "echo",
+          "point|acoustic"
+        ],
+        "caption": "Mandu Echo Point, Dhar, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "umrikheda-eco-park",
+      "district": "Indore",
+      "title": "Umrikheda Eco Adventure Park",
+      "files": [],
+      "search": {
+        "query": "(\"umrikheda\" OR \"umri kheda\") (\"eco\" OR \"forest\" OR \"adventure\") (\"indore\")",
+        "terms": [
+          "umrikheda|umri kheda",
+          "eco|forest|adventure",
+          "indore"
+        ],
+        "caption": "Umrikheda Eco Adventure Park, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "kheoni-wildlife-sanctuary",
+      "district": "Dewas",
+      "title": "Kheoni Wildlife Sanctuary",
+      "files": [],
+      "search": {
+        "query": "(\"kheoni\" OR \"khivni\") (\"sanctuary\" OR \"wildlife\") (\"dewas\" OR \"sehore\" OR \"kannod\")",
+        "terms": [
+          "kheoni|khivni",
+          "sanctuary|wildlife",
+          "dewas|sehore|kannod"
+        ],
+        "caption": "Kheoni Wildlife Sanctuary, Dewas, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "hatyari-khoh",
+      "district": "Indore",
+      "title": "Hatyari Khoh",
+      "files": [],
+      "search": {
+        "query": "(\"hatyari\" OR \"hathiyari\" OR \"hatyara\") (\"kho\" OR \"khoh\") (\"indore\" OR \"kampel\")",
+        "terms": [
+          "hatyari|hathiyari|hatyara",
+          "kho|khoh",
+          "indore|kampel"
+        ],
+        "caption": "Hatyari Khoh, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "junapani-waterfall",
+      "district": "Indore",
+      "title": "Junapani Waterfall",
+      "files": [],
+      "search": {
+        "query": "(\"junapani\" OR \"juna pani\") (\"fall\" OR \"waterfall\") (\"bagoda\" OR \"mhow\" OR \"simrol\" OR \"indore\")",
+        "terms": [
+          "junapani|juna pani",
+          "fall|waterfall",
+          "bagoda|mhow|simrol|indore"
+        ],
+        "caption": "Junapani Waterfall, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "tindiya-mahadev",
+      "district": "Indore",
+      "title": "Tindiya Mahadev",
+      "files": [],
+      "search": {
+        "query": "(\"tindiya\" OR \"tindia\") (\"mahadev\") (\"indore\" OR \"mhow\")",
+        "terms": [
+          "tindiya|tindia",
+          "mahadev",
+          "indore|mhow"
+        ],
+        "caption": "Tindiya Mahadev, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "garhi-kund",
+      "district": "Indore",
+      "title": "Garhi Kund",
+      "files": [],
+      "search": {
+        "query": "(\"garhi\" OR \"gadhi\") (\"kund\") (\"indore\" OR \"mhow\")",
+        "terms": [
+          "garhi|gadhi",
+          "kund",
+          "indore|mhow"
+        ],
+        "caption": "Garhi Kund, Indore, Madhya Pradesh"
+      }
+    },
+    {
+      "id": "jal-jamni",
+      "district": "Indore",
+      "title": "Jal Jamni",
+      "files": [],
+      "search": {
+        "query": "(\"jal jamni\" OR \"jal jamani\") (\"jal\" OR \"jamni\" OR \"jamani\") (\"indore\" OR \"mhow\")",
+        "terms": [
+          "jal jamni|jal jamani",
+          "jal|jamni|jamani",
+          "indore|mhow"
+        ],
+        "caption": "Jal Jamni, Indore, Madhya Pradesh"
+      }
     }
   ]
 }
