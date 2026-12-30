@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-29-photos-v2",
+  "version": "2026-12-30-indore-photos-v3",
   "places": [
     {
       "id": "makdai",
@@ -813,6 +813,247 @@
       "district": "Sehore",
       "title": "Amargarh Waterfall",
       "files": []
+    },
+    {
+      "id": "lalbagh-palace",
+      "district": "Indore",
+      "title": "Lalbagh Palace",
+      "files": [
+        {
+          "file": "File:Lalbagh palace, Indore.jpg",
+          "caption": "Lalbagh Palace, Indore"
+        }
+      ]
+    },
+    {
+      "id": "krishnapura-chhatris",
+      "district": "Indore",
+      "title": "Krishnapura Chhatris",
+      "files": [
+        {
+          "file": "File:Indore Krishnapura Chhatri.JPG",
+          "caption": "Krishnapura Chhatris, Indore"
+        }
+      ]
+    },
+    {
+      "id": "gandhi-hall-indore",
+      "district": "Indore",
+      "title": "Gandhi Hall",
+      "files": [
+        {
+          "file": "File:Gandhi Hall.jpg",
+          "caption": "Gandhi Hall, Indore"
+        }
+      ]
+    },
+    {
+      "id": "central-museum-indore",
+      "district": "Indore",
+      "title": "Central Museum Indore",
+      "files": [],
+      "search": {
+        "query": "(\"central museum\" OR \"indore museum\") (\"indore\")",
+        "terms": [
+          "central museum|indore museum",
+          "indore"
+        ],
+        "caption": "Central Museum Indore, Indore"
+      }
+    },
+    {
+      "id": "khajrana-ganesh-temple",
+      "district": "Indore",
+      "title": "Khajrana Ganesh Temple",
+      "files": [
+        {
+          "file": "File:Khajrana Ganesh Mandir.jpg",
+          "caption": "Khajrana Ganesh Temple, Indore"
+        }
+      ]
+    },
+    {
+      "id": "kanch-mandir-indore",
+      "district": "Indore",
+      "title": "Kanch Mandir",
+      "files": [
+        {
+          "file": "File:Kanch Mandir, Indore.jpg",
+          "caption": "Kanch Mandir, Indore"
+        }
+      ]
+    },
+    {
+      "id": "bada-ganpati-temple",
+      "district": "Indore",
+      "title": "Bada Ganpati Temple",
+      "files": [],
+      "search": {
+        "query": "(\"bada ganpati\" OR \"bada ganapati\") (\"indore\")",
+        "terms": [
+          "bada ganpati|bada ganapati",
+          "indore"
+        ],
+        "caption": "Bada Ganpati Temple, Indore"
+      }
+    },
+    {
+      "id": "annapurna-temple-indore",
+      "district": "Indore",
+      "title": "Annapurna Temple",
+      "files": [
+        {
+          "file": "File:010272 Annapurna Temple Indore MP 01.jpg",
+          "caption": "Annapurna Temple, Indore"
+        }
+      ]
+    },
+    {
+      "id": "pitra-parvat",
+      "district": "Indore",
+      "title": "Pitra Parvat",
+      "files": [],
+      "search": {
+        "query": "(\"pitra\" OR \"pitru\" OR \"pitreshwar\") (\"indore\") (\"hanuman\")",
+        "terms": [
+          "pitra|pitru|pitreshwar",
+          "indore",
+          "hanuman"
+        ],
+        "caption": "Pitra Parvat, Indore"
+      }
+    },
+    {
+      "id": "gommatgiri-jain-temple",
+      "district": "Indore",
+      "title": "Gommatgiri Jain Temple",
+      "files": [],
+      "search": {
+        "query": "(\"gomatgiri\" OR \"gommatgiri\" OR \"gommatagiri\") (\"indore\")",
+        "terms": [
+          "gomatgiri|gommatgiri|gommatagiri",
+          "indore"
+        ],
+        "caption": "Gommatgiri Jain Temple, Indore"
+      }
+    },
+    {
+      "id": "bijasan-mata-temple",
+      "district": "Indore",
+      "title": "Bijasan Mata Temple",
+      "files": [],
+      "search": {
+        "query": "(\"bijasan\" OR \"bijasen\") (\"indore\")",
+        "terms": [
+          "bijasan|bijasen",
+          "indore"
+        ],
+        "caption": "Bijasan Mata Temple, Indore"
+      }
+    },
+    {
+      "id": "devguradia-shiva-temple",
+      "district": "Indore",
+      "title": "Devguradia Shiva Temple",
+      "files": [],
+      "search": {
+        "query": "(\"devguradia\" OR \"devguradya\" OR \"gutkeshwar\") (\"indore\")",
+        "terms": [
+          "devguradia|devguradya|gutkeshwar",
+          "indore"
+        ],
+        "caption": "Devguradia Shiva Temple, Indore"
+      }
+    },
+    {
+      "id": "tincha-waterfall",
+      "district": "Indore",
+      "title": "Tincha Waterfall",
+      "files": [
+        {
+          "file": "File:Tincha Fall.jpg",
+          "caption": "Tincha Waterfall, Indore"
+        }
+      ]
+    },
+    {
+      "id": "gulawat-lotus-valley",
+      "district": "Indore",
+      "title": "Gulawat Lotus Valley",
+      "files": [],
+      "search": {
+        "query": "(\"gulawat\" OR \"gulavat\") (\"lotus\" OR \"indore\")",
+        "terms": [
+          "gulawat|gulavat",
+          "lotus|indore"
+        ],
+        "caption": "Gulawat Lotus Valley, Indore"
+      }
+    },
+    {
+      "id": "sirpur-lake",
+      "district": "Indore",
+      "title": "Sirpur Lake",
+      "files": [],
+      "search": {
+        "query": "(\"sirpur\") (\"lake\" OR \"wetland\") (\"indore\")",
+        "terms": [
+          "sirpur",
+          "lake|wetland",
+          "indore"
+        ],
+        "caption": "Sirpur Lake, Indore"
+      }
+    },
+    {
+      "id": "pipliyapala-regional-park",
+      "district": "Indore",
+      "title": "Pipliyapala Regional Park",
+      "files": [],
+      "search": {
+        "query": "(\"pipliyapala\" OR \"pipliya pala\" OR \"atal bihari vajpayee regional park\") (\"indore\")",
+        "terms": [
+          "pipliyapala|pipliya pala|atal bihari vajpayee regional park",
+          "indore"
+        ],
+        "caption": "Pipliyapala Regional Park, Indore"
+      }
+    },
+    {
+      "id": "kamla-nehru-zoo-indore",
+      "district": "Indore",
+      "title": "Kamla Nehru Prani Sangrahalaya",
+      "files": [],
+      "search": {
+        "query": "(\"kamla nehru\" OR \"kamala nehru\" OR \"indore zoo\") (\"indore\")",
+        "terms": [
+          "kamla nehru|kamala nehru|indore zoo",
+          "indore"
+        ],
+        "caption": "Kamla Nehru Prani Sangrahalaya, Indore"
+      }
+    },
+    {
+      "id": "sarafa-bazaar",
+      "district": "Indore",
+      "title": "Sarafa Bazaar",
+      "files": [
+        {
+          "file": "File:Sarafa Bajar street food.jpg",
+          "caption": "Sarafa Bazaar, Indore"
+        }
+      ]
+    },
+    {
+      "id": "chappan-dukan",
+      "district": "Indore",
+      "title": "Chappan Dukan (56 Dukan)",
+      "files": [
+        {
+          "file": "File:Chappan Dukan street Food.jpg",
+          "caption": "Chappan Dukan (56 Dukan), Indore"
+        }
+      ]
     }
   ]
 }
