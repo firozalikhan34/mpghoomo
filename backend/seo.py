@@ -38,14 +38,30 @@ def directory(origin,rows,category=None,settings=None):
 def destination(origin,r,children,settings=None):
     d=r["data"]; title=d["title"]; path="/destinations/"+quote(r["id"])+"/"
     body='<section class="g9-guide-hero"><div><p class="g9-label">'+e(d.get("district"))+'</p><p lang="hi">'+e(d.get("hindi"))+'</p><h1>'+e(title)+'</h1><p>'+e(d.get("description"))+'</p>'+link("/#place/"+r["id"],"Open interactive destination")+' · '+safe_link(d.get("source"),"Source")+'</div>'+image(d)+'</section>'
+    if d.get("description_hi"):
+        body+='<section class="g9-panel" lang="hi"><h2>'+e(d.get("title_hi") or d.get("hindi") or title)+' – यात्रा जानकारी</h2><p>'+e(d["description_hi"])+'</p></section>'
+    if "Indore weekend" in (d.get("tags") or ""):
+        body+='<p>'+link("/guides/near-indore/","More places to visit near Indore")+'</p>'
     if d.get("city") or d.get("location"):
         body+='<section class="g9-panel"><h2>Where to find this place</h2><p>'+e(d.get("city"))+' · '+e(d.get("district"))+'</p><p>'+e(d.get("location"))+'</p></section>'
     if d.get("visit_tip") or d.get("coordinate_source"):
         body+='<section class="g9-panel"><h2>Planning your visit</h2><p>'+e(d.get("visit_tip"))+'</p><p>'+e(d.get("coordinate_scope"))+' · '+safe_link(d.get("coordinate_source"),"Location reference")+'</p></section>'
+    for x in children:
+        if x["kind"]=="knowledge":
+            k=x["data"]
+            body+='<section class="g9-panel"><h2>'+e(k.get("title"))+'</h2><p>'+e(k.get("description"))+'</p>'
+            if k.get("description_hi"): body+='<p lang="hi">'+e(k["description_hi"])+'</p>'
+            body+=safe_link(k.get("source"),"Travel information source")+'</section>'
     for kind,label in [("attractions","Things to see"),("gallery","Photo gallery"),("businesses","Local businesses"),("reels","Creator stories")]:
         if not any(x["kind"]==kind for x in children): continue
         body+='<section class="g9-panel"><h2>'+label+'</h2><div class="g9-cards">'+''.join('<article>'+image(x["data"])+'<div>'+('<p class="g9-label">Sponsored</p>' if x.get("sponsored") and kind=="businesses" else '')+'<h3>'+e(x["data"].get("title"))+'</h3><p>'+e(x["data"].get("description"))+'</p>'+(link("/live/#listing/businesses/"+x["id"],"View business") if kind=="businesses" and x.get("inquiry_enabled") else safe_link(x["data"].get("source"),"Original source"))+'</div></article>' for x in children if x["kind"]==kind)+'</div></section>'
-    return guide(origin,path,title+" travel guide",d.get("description",""),body,{"@context":"https://schema.org","@type":"TouristDestination","name":title,"description":d.get("description"),"url":origin+path},settings=settings)
+    seo_title=title+" travel guide"
+    if "Indore weekend" in (d.get("tags") or "") and (d.get("headline") or "").startswith(title):
+        seo_title=d["headline"]
+    meta=(d.get("description") or "").strip()
+    # Prefer a concise factual excerpt instead of truncating a word.
+    if len(meta)>160: meta=meta[:157].rsplit(" ",1)[0]+"…"
+    return guide(origin,path,seo_title,meta,body,{"@context":"https://schema.org","@type":"TouristDestination","name":title,"description":d.get("description"),"url":origin+path},settings=settings)
 
 
 def media_credits(origin,rows,events,settings=None):
