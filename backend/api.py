@@ -15,7 +15,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import FastAPI, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, HTMLResponse
-from . import mailer, seo, legal, onboarding, festivals, pageviews, event_pages
+from . import mailer, seo, geo, legal, onboarding, festivals, pageviews, event_pages
 from .mfa import verify_code
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (JSON, Boolean, ForeignKey, Integer, LargeBinary, String, Text,
@@ -412,7 +412,7 @@ FIELDS = {
     "knowledge": {"title", "destinationId", "category", "description", "source", "checked"},
 }
 for _fields in FIELDS.values(): _fields.update({"title_hi","description_hi"})
-FIELDS["destinations"].update({"headline_hi","coordinate_source","coordinate_scope","visit_tip","city","location"})
+FIELDS["destinations"].update({"headline_hi","coordinate_source","coordinate_scope","visit_tip","city","location","editor_name","verified_on",*(key for key,_,_ in geo.TRAVEL_FIELDS)})
 for _kind in ("destinations","gallery","attractions"):
     FIELDS[_kind].update({"photo_source","photo_license_url","photo_note","photo_title"})
 REQUIRED = {
@@ -464,6 +464,8 @@ def validate_data(kind, data, db, actor=None, publish=False, direct_editorial=Fa
         if (out.get("latitude") is None)!=(out.get("longitude") is None): fail(422,"Enter both coordinates or leave both empty")
         # Normalize missing pins to null, never an invented 0,0 location.
         out.setdefault("latitude",None);out.setdefault("longitude",None)
+        if out.get("verified_on") and (not geo.checked_date(out["verified_on"]) or not geo.source_url(out)):
+            fail(422,"Use a real source-check date (not in the future) and an HTTPS supporting source")
     if kind == "businesses":
         # A local catalogue picture must be one of this listing's own uploaded photos.
         for offer in out.get("offers",[]):
@@ -1302,6 +1304,14 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         r.status="approved" if x.approved else "rejected";admin_event(db,u,id,"review-"+r.status,x.note);notify(db,r.author_id,"Traveler review","Your review was "+r.status,"/live/#reviews/"+r.destination_id);db.commit();return {"ok":True}
     def published_destinations(db):
         return [public(r,db) for r in db.scalars(select(Record).where(Record.kind=="destinations",Record.published.is_not(None)).order_by(Record.id))]
+    def destination_publication_dates(db, destination_id=None):
+        # Publication audits only; draft edits must not create fresh dates.
+        target=func.coalesce(Record.published_destination_id,Record.id)
+        q=select(target,func.max(Audit.at)).join(Record,Audit.record_id==Record.id).where(
+            Audit.action=="publish",Audit.version==Record.version,Record.published.is_not(None),
+            Record.kind!="ads",((Record.kind=="destinations")|(Record.published_destination_id.is_not(None))))
+        if destination_id is not None: q=q.where(target==destination_id)
+        return {key:geo.publication_date(at) for key,at in db.execute(q.group_by(target))}
     @app.api_route("/destinations/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_directory(db:Session=Depends(db_dep)):
         return seo.directory(origin,published_destinations(db),settings=settings_data(db))
@@ -1311,7 +1321,7 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
         if not r or r.kind!="destinations" or r.published is None: fail(404,"Destination not found")
         rows=db.scalars(select(Record).where(Record.published_destination_id==id,Record.published.is_not(None),Record.kind!="ads"))
         from .sponsorship import rank_guide_children
-        return seo.destination(origin,public(r,db),rank_guide_children(db,id,[public(x,db) for x in rows],active),settings=settings_data(db))
+        return seo.destination(origin,public(r,db),rank_guide_children(db,id,[public(x,db) for x in rows],active),settings=settings_data(db),modified=destination_publication_dates(db,id).get(id,""))
     categories={"nature":"Nature","heritage":"Heritage","spiritual":"Spiritual","hidden-gems":"Hidden gems"}
     @app.api_route("/guides/",methods=["GET","HEAD"],response_class=HTMLResponse,include_in_schema=False)
     def seo_guides(db:Session=Depends(db_dep)):
@@ -1356,7 +1366,8 @@ def create_app(database_url=None, origin=None, secure=None, secret=None, phone_v
     def sitemap(db:Session=Depends(db_dep)):
         paths=["/","/destinations/","/guides/"]+legal.paths()+["/guides/"+x+"/" for x in [*categories,"near-indore","near-bhopal"]]+["/destinations/"+r["id"]+"/" for r in published_destinations(db)]
         paths+=festivals.event_paths(db)+["/guides/media-credits/"]
-        return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join("<url><loc>"+seo.e(origin+p)+"</loc></url>" for p in paths)+"</urlset>",media_type="application/xml")
+        modified={"/destinations/"+key+"/":value for key,value in destination_publication_dates(db).items() if value}
+        return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join("<url><loc>"+seo.e(origin+p)+"</loc>"+("<lastmod>"+seo.e(modified[p])+"</lastmod>" if p in modified else "")+"</url>" for p in paths)+"</urlset>",media_type="application/xml")
     @app.get(P+"/admin/audit")
     def audits(u:Account=Depends(admin),db:Session=Depends(db_dep)):
         return [{"id":r.id,"actor_id":r.actor_id,"record_id":r.record_id,"action":r.action,"version":r.version,"at":r.at,"note":r.note} for r in db.scalars(select(Audit).order_by(Audit.at.desc()).limit(200))]
