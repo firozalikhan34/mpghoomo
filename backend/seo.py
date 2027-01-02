@@ -3,12 +3,13 @@ from html import escape
 from urllib.parse import quote
 import json
 import re
+from . import geo
 
 def e(x): return escape(str(x or ""),quote=True)
 def link(url,title): return '<a href="'+e(url)+'">'+e(title)+'</a>'
 def safe_link(url,title):
     return link(url,title) if isinstance(url,str) and url.startswith("https://") else ""
-def guide(origin,path,title,description,body,ld=None,settings=None,og_image=""):
+def guide(origin,path,title,description,body,ld=None,settings=None,og_image="",geo_details=None):
     from .legal import footer
     placement="destination" if path.startswith("/destinations/") and path!="/destinations/" else "articles" if path in {"/mp-weekend-planning.html","/heritage-travel-guide.html","/waterfall-safety.html","/local-crafts-guide.html"} else ""
     if placement: body+='<section data-adsterra="'+placement+'"></section><script type="module" src="/adsterra.mjs"></script>'
@@ -18,11 +19,12 @@ def guide(origin,path,title,description,body,ld=None,settings=None,og_image=""):
     logo=settings.get("logo") or ""
     logo_html=('<img class="g9-custom-logo" src="'+e(logo)+'" alt="'+brand+'">') if logo else '<img src="/assets/mark.svg" width="38" height="38" alt="">'+brand
     schema=json.dumps(ld or {"@context":"https://schema.org","@type":"WebPage","name":title,"url":url},ensure_ascii=False).replace("<","\\u003c")
+    graph=json.dumps(geo.page_graph(origin,path,title,description,settings,ld,geo_details),ensure_ascii=False).replace("<","\\u003c")
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
       '<title>'+e(title)+' | MPGhoomo</title><meta name="description" content="'+e(description[:280])+'"><link rel="canonical" href="'+e(url)+'">'
       '<meta property="og:title" content="'+e(title)+'"><meta property="og:description" content="'+e(description[:280])+'"><meta property="og:url" content="'+e(url)+'">'
       +('<meta property="og:image" content="'+e(og_image)+'">' if og_image else '')+
-      '<link rel="stylesheet" href="/growth.css"><script type="application/ld+json">'+schema+'</script></head><body class="g9-guide">'
+      '<link rel="stylesheet" href="/growth.css"><script type="application/ld+json">'+schema+'</script><script type="application/ld+json">'+graph+'</script></head><body class="g9-guide">'
       '<header class="g9-header"><a class="g9-brand" href="/">'+logo_html+'</a><nav>'+link("/destinations/","Destinations")+" "+link("/guides/","Travel guides")+" "+link("/guides/events/","Events & festivals")+" "+link("/#ai","Ghoomo AI")+" "+link("/travel-tips.html","Travel reading room")+'</nav></header>'
       '<main class="g9-wrap">'+body+'</main><footer class="g9-footer"><div>MPGhoomo · Source-linked published catalog. Confirm travel conditions before visiting. '+link("/guides/media-credits/","Photo and video credits")+'</div>'+footer()+'</footer><script type="module" src="/pageviews.mjs"></script></body></html>')
 def cards(rows):
@@ -35,9 +37,21 @@ def directory(origin,rows,category=None,settings=None):
     title=category or "Madhya Pradesh destinations"
     path="/destinations/" if category is None else "/guides/"+{"Nature":"nature","Heritage":"heritage","Spiritual":"spiritual","Hidden gems":"hidden-gems"}[category]+"/"
     return guide(origin,path,title,"Discover published local places and experiences in Madhya Pradesh.",'<section class="g9-panel"><h1>'+e(title)+'</h1><p>Explore our published tourism catalog.</p></section>'+cards(rows),settings=settings)
-def destination(origin,r,children,settings=None):
+def destination(origin,r,children,settings=None,modified=""):
     d=r["data"]; title=d["title"]; path="/destinations/"+quote(r["id"])+"/"
     body='<section class="g9-guide-hero"><div><p class="g9-label">'+e(d.get("district"))+'</p><p lang="hi">'+e(d.get("hindi"))+'</p><h1>'+e(title)+'</h1><p>'+e(d.get("description"))+'</p>'+link("/#place/"+r["id"],"Open interactive destination")+' · '+safe_link(d.get("source"),"Source")+'</div>'+image(d)+'</section>'
+    body='<nav aria-label="Breadcrumb">'+link("/","Home")+' / '+link("/destinations/","Destinations")+' / '+e(title)+'</nav>'+body
+    facts=[(label,geo.value(d,key)) for key,label,_ in geo.TRAVEL_FIELDS if geo.value(d,key)]
+    if facts:
+        body+='<section class="g9-panel"><h2>Travel facts</h2><dl>'+''.join('<dt>'+e(label)+'</dt><dd>'+e(value)+'</dd>' for label,value in facts)+'</dl><p>Confirm current timings, access and prices before travel.</p></section>'
+    author=geo.value(d,"editor_name")
+    verified=geo.checked_date(d.get("verified_on")) if geo.source_url(d) else ""
+    if author or verified or modified:
+        body+='<section class="g9-panel"><h2>Editorial information</h2>'
+        if author: body+='<p>Editor: '+e(author)+'</p>'
+        if verified: body+='<p>Source last checked: <time datetime="'+e(verified)+'">'+e(verified)+'</time> · '+safe_link(geo.source_url(d),"Supporting source")+'</p>'
+        if modified: body+='<p>Recorded publication update: <time datetime="'+e(modified)+'">'+e(modified)+'</time></p>'
+        body+='</section>'
     if d.get("description_hi"):
         body+='<section class="g9-panel" lang="hi"><h2>'+e(d.get("title_hi") or d.get("hindi") or title)+' – यात्रा जानकारी</h2><p>'+e(d["description_hi"])+'</p></section>'
     if "Indore weekend" in (d.get("tags") or ""):
@@ -61,7 +75,9 @@ def destination(origin,r,children,settings=None):
     meta=(d.get("description") or "").strip()
     # Prefer a concise factual excerpt instead of truncating a word.
     if len(meta)>160: meta=meta[:157].rsplit(" ",1)[0]+"…"
-    return guide(origin,path,seo_title,meta,body,{"@context":"https://schema.org","@type":"TouristDestination","name":title,"description":d.get("description"),"url":origin+path},settings=settings)
+    qa=geo.questions(d,children)
+    body+='<section class="g9-panel" id="faq"><h2>Frequently asked questions</h2>'+''.join('<h3>'+e(q)+'</h3><p>'+e(a)+'</p>' for q,a in qa)+'</section>'
+    return guide(origin,path,seo_title,meta,body,geo.destination_schema(origin,path,d,children),settings=settings,og_image=geo.absolute_image(origin,d.get("image")),geo_details=(d,children,modified))
 
 
 def media_credits(origin,rows,events,settings=None):
